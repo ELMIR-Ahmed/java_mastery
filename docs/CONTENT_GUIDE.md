@@ -9,6 +9,7 @@ Tout le contenu pédagogique se trouve dans `src/data/content/`. Ajouter un modu
 - **Une analogie** pour chaque notion abstraite (références, immuabilité, pool…).
 - **Les pièges d’entretien** dans un encadré dédié.
 - **Du code exact** : chaque sortie annoncée doit être celle que Java produit réellement.
+- **Des déclarations explicites** : une classe abstraite s’écrit toujours avec `abstract` avant `class` (`public abstract class PaymentProcessor`), et un commentaire le signale à sa première apparition dans un exemple.
 - **Des sources officielles** à la fin de chaque module.
 
 ## Ajouter un module

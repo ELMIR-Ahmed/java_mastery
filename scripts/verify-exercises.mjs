@@ -15,7 +15,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { exercises } from '../src/data/content/index.js';
 
-const IMPORTS = ['java.util.*', 'java.util.function.*', 'java.math.*', 'java.time.*', 'java.time.temporal.*', 'java.time.format.*']
+const IMPORTS = ['java.util.*', 'java.util.function.*', 'java.math.*', 'java.time.*', 'java.time.temporal.*', 'java.time.format.*', 'java.util.concurrent.*', 'java.util.concurrent.atomic.*', 'java.nio.file.*', 'java.util.stream.*']
   .map((pkg) => `import ${pkg};`).join('\n');
 
 const workDir = mkdtempSync(join(tmpdir(), 'verify-ex-'));
@@ -24,7 +24,10 @@ let checked = 0;
 
 for (const exercise of exercises.filter((e) => e.kind === 'output')) {
   const expected = exercise.options[exercise.answer];
-  const script = `${IMPORTS}\n${exercise.code}\n/exit\n`;
+  // JShell exécute chaque ligne complète dès qu'elle est lue : on rattache les
+  // appels chaînés (lignes qui commencent par « . ») à la ligne précédente.
+  const source = exercise.code.replace(/\n\s+\./g, '.');
+  const script = `${IMPORTS}\n${source}\n/exit\n`;
   const file = join(workDir, `${exercise.id}.jsh`);
   writeFileSync(file, script);
 
@@ -37,8 +40,8 @@ for (const exercise of exercises.filter((e) => e.kind === 'output')) {
     .filter((line) => !/^\|  |^\s+at /.test(line) && !line.startsWith('Exception '))
     .join('\n').trim();
   let ok;
-  if (/^Une (\w+Exception)/.test(expected)) {
-    const name = expected.match(/(\w+Exception)/)[1];
+  if (/une (\w+(?:Exception|Error)) est levée/i.test(expected)) {
+    const name = expected.match(/(\w+(?:Exception|Error))/)[1];
     ok = (stdout + stderr).includes(name);
   } else if (expected.startsWith('Erreur de compilation')) {
     ok = /error|Error/.test(stdout + stderr);

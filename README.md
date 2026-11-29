@@ -33,12 +33,12 @@ L’application est **100 % statique** : aucun serveur, aucune base de données,
 | **Tableau de bord** | Avancement global, progression par module présentée comme un pipeline de build, prochaine section à lire, modules à retravailler, derniers examens. |
 | **Cours** | Modules détaillés : explications, analogies, exemples tirés de vrais projets (e-commerce, banque, logs, API…), pièges d’entretien, points clés et liens vers la documentation officielle. Recherche par mot-clé. |
 | **Exercices** | Questions « que va afficher ce code ? », concepts et vrai ou faux, corrigées et expliquées. Chaque extrait de code a été **exécuté avec JShell** pour garantir la réponse. |
-| **Évaluation** | Examen de 20 questions tirées au hasard dans tous les modules, chronométré (25 minutes), avec un score par module, une correction détaillée et un historique. |
+| **Évaluation** | Examen de 30 questions tirées au hasard dans les 15 modules, chronométré (35 minutes), avec un score par module, une correction détaillée et un historique. |
 | **Problem solving** | Problèmes au format HackerRank : énoncé, exemples, contraintes, indices progressifs, éditeur de code avec coloration, vérification de la sortie ligne par ligne et solution commentée. |
 | **Projet Maven** | Un projet téléchargeable qui contient tous les problèmes, avec des squelettes à compléter et des **tests JUnit 5 déjà écrits**. |
 | **Progression** | Enregistrée automatiquement dans le navigateur. Export et import d’une sauvegarde JSON, réinitialisation complète. |
 
-Version actuelle (étape 1) : **modules 1 à 5**, 50 exercices et 13 problèmes. Les modules 6 à 15 arrivent dans les prochaines versions.
+Contenu actuel : **15 modules**, **141 exercices** et **29 problèmes**, du langage de base jusqu’à Spring Boot, en passant par Java moderne (records, sealed, pattern matching, virtual threads).
 
 ---
 
@@ -199,7 +199,7 @@ Le dossier `practice-project/` contient un projet Maven (Java 21, JUnit 5) avec 
 npm run build:practice
 ```
 
-Chaque test a été validé avec les solutions de référence : tous passent avec la solution, et ils échouent tous sur le squelette vide.
+Les 186 tests ont été validés avec les solutions de référence : tous passent avec la solution. Sur les squelettes vides, seuls 2 tests passent, car ils vérifient des éléments déjà fournis (libellés, type d’exception).
 
 ---
 
@@ -211,9 +211,10 @@ Ajouter un module, un exercice ou un problème ne demande que d’écrire des do
 
 ## Feuille de route
 
-- [x] Étape 1 : architecture, profil, tableau de bord, modules 1 à 5, 50 exercices, 13 problèmes
-- [ ] Étape 2 : modules 6 à 10 (immuabilité, Java moderne, wrappers, collections et generics, lambdas et Streams)
-- [ ] Étape 3 : modules 11 à 15 (exceptions, JVM et mémoire, concurrence, I/O et JDBC, conception et Spring), examen final enrichi
+- [x] Étape 1 : architecture, profil, tableau de bord, modules 1 à 5 (fondamentaux, contrôle de flux, String et API, méthodes et références, POO)
+- [x] Étape 2 : modules 6 à 10 (immuabilité, Java moderne, wrappers, collections et generics, lambdas et Streams)
+- [x] Étape 3 : modules 11 à 15 (exceptions, JVM et mémoire, concurrence, I/O et JDBC, conception, tests et Spring), examen de 30 questions
+- [ ] Idées : espace enseignant (Firebase ou Supabase), mode sombre, export PDF des fiches « À retenir »
 
 ---
 

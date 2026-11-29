@@ -56,6 +56,22 @@ Lancez-la depuis votre IDE, copiez la sortie de la console et collez-la dans l'o
 | P11 | Frais des moyens de paiement | moyen | `CardPayment.java`, `BankTransfer.java`, `MobileWallet.java`, `FeeCalculator.java` | `PaymentFeesTest` |
 | P12 | Compte bancaire encapsulé | moyen | `BankAccount.java` | `BankAccountTest` |
 | P13 | Égalité des utilisateurs | facile | `User.java` | `UserTest` |
+| P14 | Commande immuable | moyen | `Order.java` | `OrderTest` |
+| P15 | Objet valeur Money | moyen | `Money.java` | `MoneyTest` |
+| P16 | Événements de paiement scellés | moyen | `PaymentLedger.java` | `PaymentLedgerTest` |
+| P17 | Paramètres de requête HTTP | facile | `RequestParams.java` | `RequestParamsTest` |
+| P18 | Endpoints les plus appelés | moyen | `AccessLogAnalyzer.java` | `AccessLogAnalyzerTest` |
+| P19 | Cache LRU générique | moyen | `LruCache.java` | `LruCacheTest` |
+| P20 | Pagination générique | facile | `Pagination.java` | `PaginationTest` |
+| P21 | Rapport de ventes avec les Streams | moyen | `SalesReport.java` | `SalesReportTest` |
+| P22 | Politique de mots de passe | moyen | `PasswordPolicy.java` | `PasswordPolicyTest` |
+| P23 | Import de clients avec exceptions métier | moyen | `CustomerImporter.java`, `InvalidLineException.java` | `CustomerImporterTest` |
+| P24 | Nouvelles tentatives et exceptions supprimées | moyen | `RetryPolicy.java` | `RetryPolicyTest` |
+| P25 | Tampon circulaire sans fuite mémoire | facile | `RecentEvents.java` | `RecentEventsTest` |
+| P26 | Compteur de vues thread-safe | moyen | `PageViewCounter.java` | `PageViewCounterTest` |
+| P27 | Devis de transporteurs en parallèle | moyen | `ShippingQuotes.java` | `ShippingQuotesTest` |
+| P28 | Export CSV pour la comptabilité | moyen | `CsvSalesExporter.java` | `CsvSalesExporterTest` |
+| P29 | Service de notification découplé | moyen | `NotificationService.java` | `NotificationServiceTest` |
 
 ## Règles du jeu
 

@@ -1,18 +1,5 @@
 import { p, list, java } from '../blocks.js';
-
-const TODO = `        // TODO : votre code ici
-        throw new UnsupportedOperationException("À implémenter");`;
-
-/** Construit un fichier dont seul le corps des méthodes diffère entre squelette et solution. */
-const twoVersions = (template, bodies) => ({
-  skeleton: template.replace(/\{\{(\w+)\}\}/g, () => TODO),
-  solution: template.replace(/\{\{(\w+)\}\}/g, (_, key) => bodies[key]
-    .replace(/^\n/, '')
-    .replace(/\s+$/, '')
-    .split('\n')
-    .map((line) => (line ? `        ${line}` : ''))
-    .join('\n')),
-});
+import { twoVersions } from './template.js';
 
 /* ---------- p11 : frais de paiement ---------- */
 

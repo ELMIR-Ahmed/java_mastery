@@ -7,6 +7,11 @@ import basics from './basics.js';
 import strings from './strings.js';
 import apiAndReferences from './api-and-references.js';
 import oop from './oop.js';
+import immutabilityModern from './immutability-modern.js';
+import collections from './collections.js';
+import streams from './streams.js';
+import exceptions from './exceptions.js';
+import runtimeIoDesign from './runtime-io-design.js';
 
 const trim = (source) => source.replace(/^\n+/, '').replace(/\s+$/, '') + '\n';
 
@@ -16,4 +21,8 @@ const normalize = (problem) => ({
   files: problem.files.map((file) => ({ ...file, skeleton: trim(file.skeleton), solution: trim(file.solution) })),
 });
 
-export default [...basics, ...strings, ...apiAndReferences, ...oop].map(normalize);
+export default [
+  ...basics, ...strings, ...apiAndReferences, ...oop,
+  ...immutabilityModern, ...collections, ...streams,
+  ...exceptions, ...runtimeIoDesign,
+].map(normalize);

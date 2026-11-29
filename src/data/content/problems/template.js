@@ -24,9 +24,10 @@ const indent = (text, spaces) => text
  * @param {Array<{doc: string, signature: string, body: string}>} spec.methods méthodes à implémenter
  * @param {string} [spec.helpers] méthodes privées présentes uniquement dans la solution
  * @param {string} spec.main corps de la méthode main
+ * @param {string} [spec.mainThrows] exceptions déclarées par le main, par exemple "IOException"
  * @returns {{skeleton: string, solution: string}}
  */
-export function utilityClass({ pkg, imports = [], doc, name, fields = '', methods, helpers = '', main }) {
+export function utilityClass({ pkg, imports = [], doc, name, fields = '', methods, helpers = '', main, mainThrows = '' }) {
   const header = [
     `package ${pkg};`,
     '',
@@ -54,7 +55,7 @@ export function utilityClass({ pkg, imports = [], doc, name, fields = '', method
 
   const mainBlock = [
     '    /** Affiche les résultats des exemples : comparez-les avec la sortie attendue sur la plateforme. */',
-    '    public static void main(String[] args) {',
+    `    public static void main(String[] args)${mainThrows ? ` throws ${mainThrows}` : ''} {`,
     indent(main, 8),
     '    }',
   ].join('\n');
@@ -70,4 +71,19 @@ export function utilityClass({ pkg, imports = [], doc, name, fields = '', method
   ].join('\n');
 
   return { skeleton: build(false), solution: build(true) };
+}
+
+/**
+ * Construit squelette et solution à partir d'un gabarit de fichier complet :
+ * chaque marqueur {{nom}} devient « TODO » dans le squelette et le corps
+ * correspondant dans la solution (indenté de 8 espaces).
+ * @param {string} template code Java avec des marqueurs {{nom}}
+ * @param {Record<string, string>} bodies corps des méthodes, par marqueur
+ * @returns {{skeleton: string, solution: string}}
+ */
+export function twoVersions(template, bodies) {
+  return {
+    skeleton: template.replace(/\{\{(\w+)\}\}/g, () => TODO_BODY),
+    solution: template.replace(/\{\{(\w+)\}\}/g, (_, key) => indent(bodies[key], 8)),
+  };
 }

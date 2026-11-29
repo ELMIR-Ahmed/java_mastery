@@ -82,4 +82,8 @@ class Report extends Base {
 new Report();`,
   ['base', 'rapport Ventes', 'rapport null', 'Une NullPointerException est levée'], 2,
   'Le constructeur de `Base` s’exécute **avant** l’initialisation des champs de `Report`. Il appelle la version redéfinie de `describe()`, qui lit `title` alors qu’il vaut encore `null`. C’est pourquoi on n’appelle jamais une méthode redéfinissable dans un constructeur.'),
+
+  conceptQuestion('m05-e11', 'Laquelle de ces déclarations compile ?',
+    ['`public class Report { abstract void render(); }`', '`public abstract class Report { abstract void render(); }`', '`public abstract final class Report { }`', '`public abstract class Report { abstract void render() { } }`'], 1,
+    'Le mot-clé `abstract` se place dans l’en-tête, avant `class`. Une classe qui contient une méthode abstraite doit elle-même être déclarée `abstract` (option A refusée). `abstract` et `final` sont incompatibles (option C). Une méthode abstraite n’a pas de corps : elle se termine par un point-virgule (option D).'),
 ];

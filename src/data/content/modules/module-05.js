@@ -272,10 +272,44 @@ System.out.println(p.describe());  // Child.describe : méthode d'instance, type
       title: 'Classes abstraites et interfaces',
       blocks: [
         h('Classe abstraite'),
-        p('Une classe `abstract` ne peut pas être instanciée. Elle peut avoir des champs, des constructeurs, des méthodes concrètes et des méthodes `abstract` (sans corps) que les sous-classes doivent implémenter. Elle sert à **partager du code et de l’état** entre des classes proches.'),
+        p('Une classe abstraite se déclare avec le mot-clé `abstract` **placé avant `class`**, dans l’en-tête de la classe : `public abstract class DataImporter`. Sans ce mot-clé, la classe est concrète. Une classe abstraite ne peut pas être instanciée. Elle peut avoir des champs, des constructeurs, des méthodes concrètes et des méthodes `abstract` (sans corps) que les sous-classes doivent implémenter. Elle sert à **partager du code et de l’état** entre des classes proches.'),
+        code(java`
+public abstract class PaymentProcessor {        // abstract AVANT class : classe abstraite
+    protected final String merchantId;          // une classe abstraite peut avoir un état
+
+    protected PaymentProcessor(String merchantId) {   // ... et un constructeur, appelé par super(...)
+        this.merchantId = merchantId;
+    }
+
+    public abstract Receipt charge(Order order);       // méthode abstraite : pas de corps, un point-virgule
+
+    public String describe() {                         // méthode concrète, héritée telle quelle
+        return getClass().getSimpleName() + " pour " + merchantId;
+    }
+}
+
+public class StripeProcessor extends PaymentProcessor {   // classe concrète : pas de mot-clé abstract
+    public StripeProcessor(String merchantId) { super(merchantId); }
+
+    @Override
+    public Receipt charge(Order order) { /* appel à l'API du prestataire */ }
+}
+
+// PaymentProcessor p = new PaymentProcessor("M-1");    // ERREUR : PaymentProcessor is abstract; cannot be instantiated
+PaymentProcessor p = new StripeProcessor("M-1");        // OK : on instancie une sous-classe concrète`, 'Déclarer une classe abstraite'),
+        table(['Règle', 'Exemple'], [
+          ['Le mot-clé `abstract` se place dans l’en-tête, avant `class`', '`public abstract class PaymentProcessor`'],
+          ['Une classe qui contient **une** méthode abstraite doit être déclarée `abstract`', 'sinon : erreur « is not abstract and does not override abstract method »'],
+          ['Une classe peut être `abstract` sans aucune méthode abstraite', 'pour interdire son instanciation directe'],
+          ['Une méthode abstraite n’a pas de corps', '`public abstract Receipt charge(Order order);`'],
+          ['`abstract` est incompatible avec `final`, `private` et `static` sur une méthode', 'une méthode abstraite doit pouvoir être redéfinie'],
+          ['`abstract final class` ne compile pas', 'une classe abstraite existe pour être héritée'],
+          ['Une sous-classe concrète doit implémenter **toutes** les méthodes abstraites', 'sinon, elle doit être déclarée `abstract` à son tour'],
+        ]),
+        pitfall('L’ordre `abstract public class` compile aussi, mais la convention (et l’ordre recommandé par la spécification Java) est d’écrire le modificateur d’accès en premier : `public abstract class`. En entretien, on vous demandera souvent : « Une classe abstraite peut-elle avoir un constructeur ? » Oui : il est appelé par les sous-classes avec `super(...)`.'),
         code(java`
 // Pattern « Template Method » : l'algorithme est fixé, les étapes varient
-public abstract class DataImporter {
+public abstract class DataImporter {            // abstract AVANT class
     public final ImportResult importFile(Path file) throws IOException {
         List<String> lines = Files.readAllLines(file);
         List<Record> records = lines.stream().map(this::parse).toList();
@@ -288,7 +322,7 @@ public abstract class DataImporter {
     protected abstract ImportResult save(List<Record> records);
 }
 
-public class CsvCustomerImporter extends DataImporter {
+public class CsvCustomerImporter extends DataImporter {   // concrète : implémente les deux méthodes abstraites
     @Override protected Record parse(String line) { /* découpe sur ';' */ }
     @Override protected ImportResult save(List<Record> records) { /* insertion en base */ }
 }`),
@@ -461,6 +495,7 @@ System.out.println(subscribers.contains(new User("salma@shop.ma", "")));   // fa
     'Polymorphisme : le type déclaré contrôle la compilation, le type réel choisit la méthode.',
     'Redéfinition : même signature, retour covariant, visibilité égale ou plus large, `@Override`.',
     'Champs et méthodes `static` sont masqués, pas redéfinis : le type déclaré décide.',
+    '`public abstract class X` : `abstract` avant `class` ; une méthode abstraite impose une classe abstraite.',
     'Classe abstraite pour partager du code ; interface pour un contrat ; conflit de `default` à résoudre.',
     'Classe imbriquée `static` pour un Builder ; une classe interne garde une référence vers l’englobante.',
     '`equals()` et `hashCode()` se redéfinissent ensemble, sur les mêmes champs immuables.',

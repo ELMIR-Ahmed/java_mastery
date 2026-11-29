@@ -100,7 +100,7 @@
   margin: 0;
   padding: var(--space-4);
   overflow-x: auto;
-  font-size: 0.875rem;
+  font-size: 0.8125rem;
   line-height: 1.6;
   tab-size: 4;
 }
@@ -146,7 +146,7 @@
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-sm);
   background: #ffffff;
-  font-size: 1rem;
+  font-size: 0.9375rem;
 }
 .textarea { min-height: 160px; font-family: var(--font-mono); font-size: 0.875rem; line-height: 1.55; resize: vertical; }
 .input:focus, .textarea:focus { border-color: var(--green-700); outline: none; box-shadow: 0 0 0 3px var(--green-100); }
@@ -170,7 +170,7 @@
 .choice:hover { border-color: var(--green-400); background: var(--green-50); }
 .choice input { width: 18px; height: 18px; margin: 3px 0 0; accent-color: var(--green-700); }
 .choice-text { white-space: pre-wrap; }
-.choice-text.is-code { font-family: var(--font-mono); font-size: 0.875rem; }
+.choice-text.is-code { font-family: var(--font-mono); font-size: 0.8125rem; }
 .choice[data-state="correct"] { border-color: var(--green-500); background: #eef7e7; }
 .choice[data-state="wrong"] { border-color: #f0b8b2; background: var(--red-50); }
 
@@ -210,7 +210,7 @@
   border-radius: var(--radius);
   background: var(--code-bg);
   color: var(--code-ink);
-  font: 0.875rem/1.6 var(--font-mono);
+  font: 0.8125rem/1.6 var(--font-mono);
   overflow: hidden;
 }
 .editor-gutter {

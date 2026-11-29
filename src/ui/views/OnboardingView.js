@@ -26,7 +26,7 @@ export class OnboardingView extends View {
           <h1>Révisez Java de bout en bout et arrivez prêt à vos entretiens.</h1>
           <p class="onboarding-lead">Un cours détaillé avec des exemples tirés de vrais projets, des exercices corrigés, un examen chronométré et des problèmes à résoudre dans votre IDE avec des tests JUnit.</p>
           <ul class="onboarding-facts">
-            <li><strong>${totalModules} modules</strong> du langage à Spring, dont ${catalog.modules().length} disponibles aujourd’hui</li>
+            <li><strong>${totalModules} modules</strong> du langage à Spring${roadmap.length > 0 ? `, dont ${catalog.modules().length} disponibles aujourd’hui` : ''}</li>
             <li><strong>${catalog.exercises().length} exercices</strong> corrigés et expliqués</li>
             <li><strong>${catalog.problems().length} problèmes</strong> avec un projet Maven et des tests prêts à lancer</li>
           </ul>

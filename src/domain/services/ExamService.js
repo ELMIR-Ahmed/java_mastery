@@ -1,7 +1,7 @@
 /** Paramètres par défaut d'un examen. */
 export const EXAM_DEFAULTS = Object.freeze({
-  questionCount: 20,
-  durationMinutes: 25,
+  questionCount: 30,
+  durationMinutes: 35,
   passRatio: 0.7,
 });
 

@@ -38,7 +38,7 @@ export class DashboardView extends View {
         <li class="stage" data-state="${state}">
           <a href="#module-${esc(module.id)}">
             <span class="stage-dot" style="--fill:${(s.ratio * 100).toFixed(0)}%"><span>${module.number}</span></span>
-            <span class="stage-title">${esc(module.title)}</span>
+            <span class="stage-title">${esc(module.title.split(' : ')[0])}</span>
             <span class="stage-meta">${percent(s.ratio)}</span>
           </a>
         </li>`;

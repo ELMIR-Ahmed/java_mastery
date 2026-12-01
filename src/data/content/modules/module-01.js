@@ -253,6 +253,109 @@ public class PaymentGateway { }                    // classe : PascalCase
 package com.bank.payments;                         // package : minuscules`),
       ],
     },
+    {
+      id: 's7',
+      title: 'Les types numériques en détail',
+      blocks: [
+        h('Comment un entier est stocké : le complément à deux'),
+        p('Les types entiers de Java sont **signés** et stockés en **complément à deux** : le bit de poids fort indique le signe. C’est ce qui explique la dissymétrie des plages : un `byte` va de -128 à 127, car il y a 128 valeurs négatives, zéro, et 127 valeurs positives.'),
+        table(['Valeur', 'Représentation sur 8 bits (byte)'], [
+          ['`0`', '`0000 0000`'],
+          ['`1`', '`0000 0001`'],
+          ['`127` (maximum)', '`0111 1111`'],
+          ['`-1`', '`1111 1111`'],
+          ['`-128` (minimum)', '`1000 0000`'],
+        ]),
+        p('Ajouter 1 à 127 donne `1000 0000`, c’est-à-dire -128 : c’est exactement le débordement vu plus haut. Pour obtenir l’opposé d’un nombre, on inverse tous ses bits puis on ajoute 1. Conséquence : `-Integer.MIN_VALUE` vaut encore `Integer.MIN_VALUE`, car son opposé n’est pas représentable.'),
+        h('Les constantes utiles'),
+        code(java`
+Integer.MAX_VALUE;     //  2147483647
+Integer.MIN_VALUE;     // -2147483648
+Long.MAX_VALUE;        //  9223372036854775807
+Double.MAX_VALUE;      //  1.7976931348623157E308
+Double.MIN_VALUE;      //  4.9E-324 : le plus petit POSITIF, pas le plus négatif !
+Character.MAX_VALUE;   // '￿' (65535)`),
+        pitfall('`Double.MIN_VALUE` n’est pas la plus petite valeur négative d’un `double`, mais la plus petite valeur **strictement positive**. Pour initialiser la recherche d’un maximum, utilisez `-Double.MAX_VALUE` ou `Double.NEGATIVE_INFINITY`.'),
+        h('Les valeurs spéciales des nombres à virgule'),
+        table(['Expression', 'Résultat', 'Remarque'], [
+          ['`1.0 / 0`', '`Infinity`', 'pas d’exception'],
+          ['`-1.0 / 0`', '`-Infinity`', ''],
+          ['`0.0 / 0`', '`NaN`', '« Not a Number »'],
+          ['`Double.NaN == Double.NaN`', '`false`', 'tester avec `Double.isNaN(x)`'],
+          ['`0.0 == -0.0`', '`true`', 'mais `Double.compare(0.0, -0.0)` vaut 1'],
+          ['`(int) Double.NaN`', '`0`', 'cast d’un NaN'],
+          ['`(int) 1e20`', '`2147483647`', 'un cast de double vers int est **borné**, il ne déborde pas'],
+        ]),
+        h('Les caractères et Unicode'),
+        p('Un `char` occupe 16 bits et contient une **unité de code UTF-16**. La plupart des caractères (lettres latines, arabes, accents) tiennent dans un seul `char`. Mais certains, comme beaucoup d’émojis, ont besoin de **deux** `char` (une « paire de substitution »).'),
+        code(java`
+String review = "Super 👍";
+review.length();                             // 8 : l'émoji compte pour 2 char
+review.codePointCount(0, review.length());   // 7 : nombre réel de caractères
+Character.isLetter('é');                     // true
+Character.getNumericValue('٣');              // 3 : chiffre arabe-indien, reconnu par Java`),
+        tip('Pour limiter la longueur d’un pseudo ou d’un message saisi par un utilisateur, comptez les **code points** plutôt que `length()`, sinon un émoji coupé en deux produira un caractère invalide.'),
+        h('Quel type choisir ?'),
+        table(['Donnée', 'Type conseillé', 'Pourquoi'], [
+          ['quantité, âge, code HTTP', '`int`', 'plage suffisante, type par défaut'],
+          ['identifiant de base de données', '`long` (ou `Long` dans une entité)', 'les séquences dépassent vite 2 milliards'],
+          ['horodatage, durée en millisecondes', '`long`, ou mieux `Instant` / `Duration`', 'débordement d’un `int` en 25 jours'],
+          ['montant d’argent', '`BigDecimal` ou `long` en centimes', 'précision exacte'],
+          ['mesure physique, statistique', '`double`', 'précision suffisante, calculs rapides'],
+          ['oui ou non', '`boolean`', 'jamais un `int` 0/1'],
+          ['octets bruts (fichier, réseau)', '`byte[]`', 'données binaires'],
+        ]),
+      ],
+    },
+    {
+      id: 's8',
+      title: 'Les opérateurs bit à bit',
+      blocks: [
+        p('Les opérateurs bit à bit travaillent directement sur les bits des entiers. On les rencontre dans les **drapeaux de permissions**, les **calculs de hachage** (comme dans `HashMap`), les protocoles réseau et les questions d’entretien.'),
+        table(['Opérateur', 'Nom', 'Exemple', 'Résultat'], [
+          ['`&`', 'ET : 1 si les deux bits valent 1', '`0b1100 & 0b1010`', '`0b1000` (8)'],
+          ['`|`', 'OU : 1 si au moins un bit vaut 1', '`0b1100 | 0b1010`', '`0b1110` (14)'],
+          ['`^`', 'OU exclusif : 1 si les bits sont différents', '`0b1100 ^ 0b1010`', '`0b0110` (6)'],
+          ['`~`', 'NON : inverse tous les bits', '`~0`', '`-1`'],
+          ['`<<`', 'décalage à gauche (multiplie par 2ⁿ)', '`3 << 4`', '`48`'],
+          ['`>>`', 'décalage à droite **signé** (garde le signe)', '`-16 >> 2`', '`-4`'],
+          ['`>>>`', 'décalage à droite **non signé** (remplit avec des 0)', '`-16 >>> 28`', '`15`'],
+        ]),
+        h('Un cas réel : des permissions stockées dans un entier'),
+        code(java`
+public final class Permission {
+    public static final int READ    = 1;        // 0001
+    public static final int WRITE   = 1 << 1;   // 0010
+    public static final int DELETE  = 1 << 2;   // 0100
+    public static final int ADMIN   = 1 << 3;   // 1000
+
+    private Permission() { }
+
+    public static boolean has(int granted, int permission) {
+        return (granted & permission) == permission;     // le bit est-il allumé ?
+    }
+}
+
+int editor = Permission.READ | Permission.WRITE;          // 0011 : combiner avec OU
+Permission.has(editor, Permission.WRITE);                 // true
+Permission.has(editor, Permission.DELETE);                // false
+int withoutWrite = editor & ~Permission.WRITE;            // 0001 : retirer un droit
+int toggled = editor ^ Permission.ADMIN;                  // 1011 : basculer un droit`),
+        analogy('Un entier utilisé comme ensemble de drapeaux est un **tableau d’interrupteurs** : chaque bit est un interrupteur. `|` en allume, `& ~` en éteint, `^` les bascule, et `&` vérifie s’ils sont allumés.'),
+        tip('Dans du code métier moderne, préférez un `EnumSet<Permission>` (module 7) : il est aussi rapide (il utilise des bits en interne) mais beaucoup plus lisible. Les opérateurs bit à bit restent utiles pour les performances extrêmes et les formats binaires.'),
+        h('Astuces classiques d’entretien'),
+        code(java`
+boolean isEven = (n & 1) == 0;                 // pair si le dernier bit vaut 0
+boolean isPowerOfTwo = n > 0 && (n & (n - 1)) == 0;   // 8 = 1000, 7 = 0111 : aucun bit commun
+int bitsSet = Integer.bitCount(n);             // nombre de bits à 1
+int middle = (low + high) >>> 1;               // milieu sans débordement (recherche dichotomique)`),
+        pitfall('`(low + high) / 2` peut déborder si `low + high` dépasse `Integer.MAX_VALUE`. Ce bug est resté caché pendant des années dans la recherche dichotomique du JDK. `(low + high) >>> 1` ou `low + (high - low) / 2` l’évitent.'),
+        h('Un piège de littéral : le zéro initial'),
+        code(java`
+int code = 010;        // 8 ! Un 0 au début signifie « octal » (base 8)
+int zip = 08;          // erreur de compilation : 8 n'existe pas en base 8`),
+      ],
+    },
   ],
   keyPoints: [
     '`javac` compile en bytecode, la JVM l’exécute ; le JIT compile en natif le code le plus utilisé.',
@@ -264,6 +367,8 @@ package com.bank.payments;                         // package : minuscules`),
     '`0.1 + 0.2 != 0.3` : jamais de `double` pour l’argent.',
     'Les variables locales doivent être initialisées ; les champs ont une valeur par défaut.',
     '`var` : variables locales uniquement, avec une valeur initiale, typage toujours statique.',
+    'Entiers en complément à deux : `-Integer.MIN_VALUE == Integer.MIN_VALUE` ; `Double.MIN_VALUE` est le plus petit positif.',
+    'Opérateurs bit à bit : `&`, `|`, `^`, `~`, `<<`, `>>` (signé), `>>>` (non signé) ; `010` vaut 8 (octal).',
   ],
   sources: [
     { label: 'Oracle — Primitive Data Types (tutoriel officiel)', url: 'https://docs.oracle.com/javase/tutorial/java/nutsandbolts/datatypes.html' },

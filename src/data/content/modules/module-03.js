@@ -281,6 +281,152 @@ LocalDate parsed = LocalDate.parse("2026-11-29");                  // format ISO
         note('Stockez les instants en UTC (`Instant`) et convertissez dans le fuseau de l’utilisateur au moment de l’affichage. C’est la règle dans la plupart des systèmes distribués.'),
       ],
     },
+    {
+      id: 's8',
+      title: 'Comparer, rechercher et découper des chaînes',
+      blocks: [
+        table(['Méthode', 'Résultat', 'Exemple'], [
+          ['`a.equals(b)`', 'même contenu exact', '`"Admin".equals("admin")` → `false`'],
+          ['`a.equalsIgnoreCase(b)`', 'même contenu sans tenir compte de la casse', '`"Admin".equalsIgnoreCase("admin")` → `true`'],
+          ['`a.compareTo(b)`', 'négatif, zéro ou positif selon l’ordre lexicographique (codes Unicode)', '`"apple".compareTo("banana")` < 0'],
+          ['`a.compareToIgnoreCase(b)`', 'même chose, sans la casse', 'tri insensible à la casse'],
+          ['`a.contentEquals(sb)`', 'compare avec un `StringBuilder`', ''],
+          ['`a.regionMatches(true, 0, b, 0, 3)`', 'compare une portion, avec ou sans casse', 'vérifier un préfixe'],
+        ]),
+        pitfall('`compareTo` compare les **codes Unicode** : toutes les majuscules passent avant les minuscules (`"Zoé"` avant `"abel"`), et les lettres accentuées passent après `z` (`"école"` après `"zèbre"`). Pour trier des noms français correctement, utilisez un `Collator` : `names.sort(Collator.getInstance(Locale.FRENCH));`.'),
+        h('Rechercher'),
+        code(java`
+String path = "/api/v2/orders/42/lines";
+path.indexOf('/', 1);           // 4 : premier '/' à partir de l'index 1
+path.lastIndexOf('/');          // 17
+path.contains("orders");        // true
+path.startsWith("/api/");       // true
+path.matches("/api/v\\d+/.*");  // true : la chaîne ENTIÈRE correspond à l'expression régulière`),
+        h('Découper et assembler'),
+        code(java`
+"a;b;;c;;".split(";");          // [a, b, , c]   : les chaînes vides FINALES sont supprimées
+"a;b;;c;;".split(";", -1);      // [a, b, , c, , ] : limite négative, tout est gardé
+"a;b;c".split(";", 2);          // [a, b;c]      : au plus 2 morceaux
+
+String.join(", ", List.of("MA", "FR", "SN"));                 // "MA, FR, SN"
+
+StringJoiner json = new StringJoiner(",", "[", "]");          // séparateur, préfixe, suffixe
+json.add("1").add("2");                                        // "[1,2]"
+
+"ligne 1\nligne 2\r\nligne 3".lines().count();                // 3 : gère \n et \r\n`),
+        h('Convertir vers et depuis String'),
+        table(['Opération', 'Code', 'Avec `null`'], [
+          ['objet vers texte', '`String.valueOf(obj)`', 'renvoie `"null"`'],
+          ['objet vers texte', '`obj.toString()`', '`NullPointerException`'],
+          ['objet vers texte', '`Objects.toString(obj, "")`', 'renvoie la valeur par défaut'],
+          ['nombre vers texte', '`Integer.toString(42)`, `"" + 42`', '—'],
+          ['texte vers nombre', '`Integer.parseInt("42")`', '`NumberFormatException`'],
+          ['texte vers tableau', '`"abc".toCharArray()`', '—'],
+        ]),
+      ],
+    },
+    {
+      id: 's9',
+      title: 'Les expressions régulières',
+      blocks: [
+        p('Une **expression régulière** (regex) décrit un motif de texte. Java les utilise dans `matches`, `split`, `replaceAll`, et surtout avec les classes `Pattern` et `Matcher`.'),
+        table(['Motif', 'Signification', 'Exemple qui correspond'], [
+          ['`\\d`', 'un chiffre', '`7`'],
+          ['`\\w`', 'une lettre, un chiffre ou `_`', '`a`, `Z`, `_`'],
+          ['`\\s`', 'un blanc (espace, tabulation, saut de ligne)', '` `'],
+          ['`.`', 'n’importe quel caractère (sauf saut de ligne)', '`x`'],
+          ['`[A-Z]`', 'un caractère de la plage', '`K`'],
+          ['`[^0-9]`', 'un caractère qui n’est PAS dans la plage', '`a`'],
+          ['`x?` / `x*` / `x+`', 'zéro ou un / zéro ou plus / un ou plus', ''],
+          ['`x{3}` / `x{2,4}`', 'exactement 3 / de 2 à 4', '`\\d{4}` : une année'],
+          ['`^` / `$`', 'début / fin de la chaîne', ''],
+          ['`(…)`', 'groupe capturant', ''],
+          ['`(?<nom>…)`', 'groupe nommé', ''],
+          ['`a|b`', 'a ou b', '`GET|POST`'],
+        ]),
+        code(java`
+// Compiler UNE fois (constante), réutiliser partout : compiler une regex coûte cher
+private static final Pattern ORDER_REF = Pattern.compile("CMD-(?<year>\\d{4})-(?<number>\\d{4,})");
+
+Matcher m = ORDER_REF.matcher("Votre commande CMD-2026-0042 a été expédiée");
+if (m.find()) {                                   // find : cherche le motif n'importe où dans le texte
+    m.group();                                    // "CMD-2026-0042"
+    m.group("year");                              // "2026"
+    Integer.parseInt(m.group("number"));          // 42
+}
+
+ORDER_REF.matcher("CMD-2026-0042").matches();    // true  : matches exige que TOUT le texte corresponde
+ORDER_REF.matcher("ref CMD-2026-0042").matches(); // false
+
+// Remplacer avec des groupes : masquer un IBAN sauf les 4 derniers caractères
+"MA64 0115 1900 0001 2345 6789".replaceAll("\\d(?=(?:\\s?\\d){4})", "*");`),
+        list([
+          'En Java, l’antislash doit être doublé dans une chaîne : la regex `\\d` s’écrit `"\\\\d"`.',
+          '`String.matches()` et `String.replaceAll()` recompilent la regex à **chaque appel** : dans une boucle, utilisez un `Pattern` constant.',
+          '`Pattern.quote(texte)` traite un texte comme littéral (utile pour `split` sur `.` ou `|`).',
+        ]),
+        pitfall('Ne validez pas une adresse e-mail avec une regex « complète » de 200 caractères : elles sont illisibles et refusent souvent des adresses valides. Une vérification simple (un `@`, un point dans le domaine) côté serveur, puis un e-mail de confirmation, est la pratique courante. Avec Spring, `@Email` fait ce contrôle.'),
+      ],
+    },
+    {
+      id: 's10',
+      title: 'java.time en pratique',
+      blocks: [
+        h('Rendre le temps testable avec Clock'),
+        p('Un code qui appelle `LocalDate.now()` directement est difficile à tester : le résultat change chaque jour. On injecte plutôt une `Clock`, qu’on remplace dans les tests par une horloge fixe.'),
+        code(java`
+public class SubscriptionService {
+    private final Clock clock;
+
+    public SubscriptionService(Clock clock) { this.clock = clock; }
+
+    public boolean isExpired(Subscription subscription) {
+        return LocalDate.now(clock).isAfter(subscription.endDate());
+    }
+}
+
+// En production : new SubscriptionService(Clock.systemDefaultZone())
+// Dans un test  :
+Clock fixed = Clock.fixed(Instant.parse("2026-11-29T10:00:00Z"), ZoneId.of("Africa/Casablanca"));
+new SubscriptionService(fixed).isExpired(subscription);`),
+        h('Ajuster des dates'),
+        code(java`
+LocalDate today = LocalDate.of(2026, 11, 29);                       // un dimanche
+today.with(TemporalAdjusters.firstDayOfMonth());                    // 2026-11-01
+today.with(TemporalAdjusters.lastDayOfMonth());                     // 2026-11-30
+today.with(TemporalAdjusters.next(DayOfWeek.MONDAY));               // 2026-11-30
+today.with(TemporalAdjusters.firstInMonth(DayOfWeek.FRIDAY));       // 2026-11-06
+today.getDayOfWeek();                                               // SUNDAY
+today.isLeapYear();                                                 // false
+YearMonth.of(2028, 2).lengthOfMonth();                              // 29`),
+        h('Period ou Duration ?'),
+        table(['', '`Period`', '`Duration`'], [
+          ['Unités', 'années, mois, jours', 'secondes et nanosecondes'],
+          ['Avec', '`LocalDate`', '`Instant`, `LocalTime`, `LocalDateTime`'],
+          ['Exemple', '`Period.ofMonths(1)` : un abonnement mensuel', '`Duration.ofMinutes(15)` : durée de validité d’un code'],
+          ['Calcul entre deux dates', '`Period.between(d1, d2)` → `P1Y2M3D`', '`Duration.between(t1, t2)` → `PT2H30M`'],
+        ]),
+        h('Les fuseaux horaires et le changement d’heure'),
+        code(java`
+ZoneId paris = ZoneId.of("Europe/Paris");
+ZonedDateTime beforeChange = ZonedDateTime.of(2026, 3, 29, 1, 30, 0, 0, paris);
+beforeChange.plusHours(1);     // 03:30 : à 2 h, les horloges passent directement à 3 h
+beforeChange.plusDays(1);      // 2026-03-30T01:30 : « même heure demain », même si la journée a duré 23 h
+
+Instant now = Instant.now();
+LocalDateTime local = LocalDateTime.ofInstant(now, paris);   // affichage pour l'utilisateur
+Instant back = local.atZone(paris).toInstant();               // retour vers l'instant universel`),
+        pitfall('Ne stockez jamais une date de rendez-vous futur en `LocalDateTime` sans son fuseau : si les règles d’heure d’été du pays changent, l’heure réelle change aussi. Stockez l’`Instant` (UTC) pour un événement passé, et la date locale **plus** le `ZoneId` pour un rendez-vous futur.'),
+        h('Analyser une date saisie par un utilisateur'),
+        code(java`
+DateTimeFormatter input = DateTimeFormatter.ofPattern("dd/MM/uuuu").withResolverStyle(ResolverStyle.STRICT);
+try {
+    LocalDate birthDate = LocalDate.parse("31/02/2026", input);
+} catch (DateTimeParseException e) {
+    // le 31 février est refusé en mode STRICT (en mode par défaut, il deviendrait le 28)
+}`),
+      ],
+    },
   ],
   keyPoints: [
     '`String` est immuable : ses méthodes renvoient une nouvelle chaîne.',
@@ -292,6 +438,9 @@ LocalDate parsed = LocalDate.parse("2026-11-29");                  // format ISO
     'Text blocks (Java 15) pour le JSON et le SQL ; précisez la Locale pour les formats techniques.',
     '`BigDecimal` pour l’argent : constructeur `String`, résultat à récupérer, `compareTo` plutôt qu’`equals`.',
     '`java.time` est immuable ; `MM` = mois, `mm` = minutes, `yyyy` et non `YYYY`.',
+    '`compareTo` suit les codes Unicode ; `Collator` pour trier des noms français ; `split(";", -1)` garde les champs vides.',
+    'Regex : `Pattern` compilé une fois ; `matches` exige tout le texte, `find` cherche une occurrence ; groupes nommés.',
+    'Injecter une `Clock` rend le temps testable ; `Period` pour les dates, `Duration` pour les heures ; attention au changement d’heure.',
   ],
   sources: [
     { label: 'Java SE 21 API — java.lang.String', url: 'https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/String.html' },

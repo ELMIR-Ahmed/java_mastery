@@ -220,6 +220,157 @@ Exception in thread "main" java.lang.NullPointerException:
         tip('En entretien, citer les versions LTS (8, 11, 17, 21, 25) et deux ou trois nouveautés de chacune montre que vous suivez l’évolution du langage. La plupart des entreprises migrent aujourd’hui de Java 8 ou 11 vers 17 ou 21.'),
       ],
     },
+    {
+      id: 's7',
+      title: 'Les records en pratique',
+      blocks: [
+        table(['Possible dans un record', 'Impossible dans un record'], [
+          ['implémenter des interfaces (`Comparable`, `Serializable`…)', 'étendre une classe (`extends`)'],
+          ['méthodes d’instance et méthodes `static`', 'champs d’instance en plus des composants'],
+          ['champs et blocs `static`', 'composants non `final` ou setters'],
+          ['constructeur compact, constructeurs supplémentaires qui délèguent avec `this(...)`', 'être `abstract`'],
+          ['redéfinir un accesseur, `equals`, `hashCode` ou `toString`', 'déclarer un constructeur sans affecter tous les champs'],
+          ['être générique : `record Pair<A, B>(A first, B second)`', ''],
+          ['être déclaré **localement** dans une méthode', ''],
+        ]),
+        code(java`
+public record DateRange(LocalDate start, LocalDate end) implements Comparable<DateRange> {
+
+    public DateRange {                                       // constructeur compact : validation
+        Objects.requireNonNull(start, "start");
+        Objects.requireNonNull(end, "end");
+        if (end.isBefore(start)) {
+            throw new IllegalArgumentException("La fin précède le début : " + start + " > " + end);
+        }
+    }
+
+    public DateRange(LocalDate singleDay) {                  // constructeur supplémentaire
+        this(singleDay, singleDay);                       // doit déléguer au constructeur canonique
+    }
+
+    public static DateRange ofMonth(YearMonth month) {       // méthode fabrique statique
+        return new DateRange(month.atDay(1), month.atEndOfMonth());
+    }
+
+    public long days() {                                  // méthode métier
+        return ChronoUnit.DAYS.between(start, end) + 1;
+    }
+
+    public boolean overlaps(DateRange other) {
+        return !end.isBefore(other.start) && !other.end.isBefore(start);
+    }
+
+    @Override
+    public int compareTo(DateRange other) {
+        return start.compareTo(other.start);
+    }
+}`),
+        h('Un record local pour des résultats intermédiaires'),
+        code(java`
+List<String> topCustomers(List<Order> orders) {
+    record CustomerTotal(String customerId, BigDecimal total) { }     // visible seulement ici
+
+    return orders.stream()
+            .collect(Collectors.groupingBy(Order::customerId,
+                    Collectors.reducing(BigDecimal.ZERO, Order::total, BigDecimal::add)))
+            .entrySet().stream()
+            .map(e -> new CustomerTotal(e.getKey(), e.getValue()))
+            .sorted(Comparator.comparing(CustomerTotal::total).reversed())
+            .limit(10)
+            .map(CustomerTotal::customerId)
+            .toList();
+}`),
+        h('Records et frameworks'),
+        list([
+          '**Jackson** (JSON, Spring Boot) sérialise et désérialise les records directement : ce sont des DTO parfaits.',
+          '**Bean Validation** fonctionne sur leurs composants : `record CreateUser(@NotBlank String name, @Email String email) { }`.',
+          '**JPA** ne peut pas utiliser un record comme entité (il faut un constructeur sans argument et des champs modifiables), mais un record sert de **projection** : `select new com.shop.OrderSummary(o.id, o.total) from Order o`.',
+        ]),
+        h('Déconstruire des records imbriqués'),
+        code(java`
+record Address(String city, String country) { }
+record Customer(String name, Address address) { }
+
+static String shippingZone(Object value) {
+    return switch (value) {
+        case Customer(String name, Address(String city, String country)) when country.equals("MA") -> "Maroc : " + city;
+        case Customer(String name, Address(var city, var country)) -> "International : " + country;
+        default -> "Inconnu";
+    };
+}`),
+      ],
+    },
+    {
+      id: 's8',
+      title: 'Les enums en profondeur',
+      blocks: [
+        table(['Méthode ou outil', 'Rôle'], [
+          ['`values()`', 'tableau de toutes les constantes, dans l’ordre de déclaration (un nouveau tableau à chaque appel)'],
+          ['`valueOf("NOM")`', 'constante correspondant au nom exact, sinon `IllegalArgumentException`'],
+          ['`name()`', 'nom de la constante tel que déclaré (stable)'],
+          ['`ordinal()`', 'position, à partir de 0 (fragile : change si on réordonne)'],
+          ['`compareTo()`', 'compare les positions de déclaration'],
+          ['`EnumSet.of(A, B)`, `EnumSet.range(A, D)`, `EnumSet.allOf(X.class)`', 'ensemble de constantes, stocké comme des bits : très rapide'],
+          ['`new EnumMap<>(X.class)`', 'map indexée par les constantes, triée dans l’ordre de déclaration'],
+        ]),
+        code(java`
+public enum Permission { READ, WRITE, DELETE, EXPORT, ADMIN }
+
+EnumSet<Permission> editor = EnumSet.of(Permission.READ, Permission.WRITE);
+EnumSet<Permission> everything = EnumSet.allOf(Permission.class);
+EnumSet<Permission> missing = EnumSet.complementOf(editor);        // DELETE, EXPORT, ADMIN
+editor.contains(Permission.DELETE);                                // false
+
+Map<OrderStatus, Long> dashboard = new EnumMap<>(OrderStatus.class);
+dashboard.put(OrderStatus.SHIPPED, 12L);
+dashboard.put(OrderStatus.CREATED, 4L);
+System.out.println(dashboard);                                     // {CREATED=4, SHIPPED=12} : ordre de l'enum`),
+        h('Un enum qui implémente une interface'),
+        code(java`
+public interface FeePolicy {
+    BigDecimal fee(BigDecimal amount);
+}
+
+public enum PaymentPlan implements FeePolicy {
+    FREE {
+        public BigDecimal fee(BigDecimal amount) { return amount.multiply(new BigDecimal("0.029")); }
+    },
+    PRO {
+        public BigDecimal fee(BigDecimal amount) { return amount.multiply(new BigDecimal("0.014")); }
+    },
+    ENTERPRISE {
+        public BigDecimal fee(BigDecimal amount) { return BigDecimal.ZERO; }
+    };
+}
+
+FeePolicy policy = PaymentPlan.valueOf(customer.plan());    // l'enum est un pattern Strategy prêt à l'emploi`),
+        h('Une machine à états avec un enum'),
+        code(java`
+public enum TicketStatus {
+    OPEN, IN_PROGRESS, WAITING_CUSTOMER, RESOLVED, CLOSED;
+
+    private static final Map<TicketStatus, Set<TicketStatus>> TRANSITIONS = new EnumMap<>(Map.of(
+            OPEN, EnumSet.of(IN_PROGRESS, CLOSED),
+            IN_PROGRESS, EnumSet.of(WAITING_CUSTOMER, RESOLVED),
+            WAITING_CUSTOMER, EnumSet.of(IN_PROGRESS, CLOSED),
+            RESOLVED, EnumSet.of(CLOSED, IN_PROGRESS),
+            CLOSED, EnumSet.noneOf(TicketStatus.class)));
+
+    public TicketStatus moveTo(TicketStatus next) {
+        if (!TRANSITIONS.get(this).contains(next)) {
+            throw new IllegalStateException("Transition interdite : " + this + " -> " + next);
+        }
+        return next;
+    }
+}`),
+        list([
+          'Un enum ne peut pas être instancié avec `new`, ni étendu : ses constantes sont créées une seule fois, au chargement de la classe.',
+          'Un enum peut être utilisé dans un `switch` sans préfixe : `case PAID ->` et non `case OrderStatus.PAID ->`.',
+          'Deux constantes se comparent avec `==`, sans risque de `NullPointerException` du côté de la constante.',
+        ]),
+        pitfall('`values()` crée un **nouveau tableau** à chaque appel (pour protéger les constantes). Dans une méthode appelée très souvent, gardez le résultat dans une constante `private static final`.'),
+      ],
+    },
   ],
   keyPoints: [
     'Un record génère champs `private final`, constructeur, accesseurs `x()`, `equals`, `hashCode` et `toString`.',
@@ -231,6 +382,8 @@ Exception in thread "main" java.lang.NullPointerException:
     '`instanceof Type t` évite le cast ; la variable n’est pas utilisable après `||`.',
     'Java 21 : motifs dans switch, record patterns, gardes `when`, `case null` ; l’ordre des cas compte.',
     'Collections séquencées : `getFirst()`, `getLast()`, `reversed()`.',
+    'Un record peut implémenter des interfaces, avoir des méthodes, des membres `static`, des constructeurs qui délèguent, être générique ou local.',
+    '`EnumSet` et `EnumMap` pour des ensembles et des maps de constantes ; un enum peut implémenter une interface (Strategy) ou modéliser une machine à états.',
   ],
   sources: [
     { label: 'JEP 395 — Records', url: 'https://openjdk.org/jeps/395' },

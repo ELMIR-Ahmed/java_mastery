@@ -263,6 +263,145 @@ Thread.ofVirtual().name("audit-", 0).start(() -> audit.flush());`),
         note('En Java 21, un virtual thread qui exécute un bloc `synchronized` pendant une entrée-sortie restait « épinglé » à son thread porteur. Java 24 (JEP 491) a levé cette limite.', 'Java moderne'),
       ],
     },
+    {
+      id: 's8',
+      title: 'Les pools de threads en détail',
+      blocks: [
+        table(['Fabrique', 'Comportement', 'Usage', 'Risque'], [
+          ['`newFixedThreadPool(n)`', 'n threads, file d’attente **non bornée**', 'charge régulière, calcul', 'la file peut grossir jusqu’à l’`OutOfMemoryError`'],
+          ['`newCachedThreadPool()`', 'crée des threads à la demande, réutilise les threads libres', 'nombreuses petites tâches courtes', 'nombre de threads **non borné** sous forte charge'],
+          ['`newSingleThreadExecutor()`', 'un seul thread, tâches exécutées dans l’ordre', 'traitement séquentiel garanti (écriture d’un fichier)', ''],
+          ['`newScheduledThreadPool(n)`', 'exécution différée ou périodique', 'purges, relances, rappels', ''],
+          ['`newWorkStealingPool()`', '`ForkJoinPool` : les threads libres « volent » des tâches aux autres', 'calcul récursif découpé en sous-tâches', ''],
+          ['`newVirtualThreadPerTaskExecutor()`', 'un virtual thread par tâche (Java 21)', 'tâches d’entrées-sorties nombreuses', 'aucun bornage : limiter l’accès aux ressources (sémaphore)'],
+        ]),
+        h('Configurer un pool soi-même'),
+        code(java`
+ThreadPoolExecutor pool = new ThreadPoolExecutor(
+        4,                                       // corePoolSize : threads gardés en permanence
+        16,                                      // maximumPoolSize : plafond
+        60, TimeUnit.SECONDS,                    // durée de vie d'un thread supplémentaire inactif
+        new ArrayBlockingQueue<>(500),           // file BORNÉE : contre-pression
+        Thread.ofPlatform().name("export-", 0).factory(),
+        new ThreadPoolExecutor.CallerRunsPolicy());   // si tout est plein : l'appelant exécute la tâche lui-même`),
+        p('Ordre de décision : tant qu’il y a moins de `corePoolSize` threads, un nouveau thread est créé ; sinon la tâche va dans la **file** ; si la file est pleine, un thread supplémentaire est créé jusqu’à `maximumPoolSize` ; au-delà, la **politique de rejet** s’applique.'),
+        table(['Politique de rejet', 'Effet'], [
+          ['`AbortPolicy` (par défaut)', 'lève une `RejectedExecutionException`'],
+          ['`CallerRunsPolicy`', 'le thread qui soumet exécute la tâche : il ralentit naturellement le producteur'],
+          ['`DiscardPolicy`', 'ignore la tâche, silencieusement'],
+          ['`DiscardOldestPolicy`', 'retire la plus ancienne tâche en attente et réessaie'],
+        ]),
+        h('Combien de threads ?'),
+        list([
+          '**Calcul pur (CPU)** : environ le nombre de cœurs (`Runtime.getRuntime().availableProcessors()`). Plus de threads ne fait qu’ajouter des changements de contexte.',
+          '**Entrées-sorties (I/O)** : plus de threads que de cœurs, car ils passent leur temps à attendre. Une estimation courante : cœurs × (1 + temps d’attente / temps de calcul). Les virtual threads évitent ce calcul.',
+        ]),
+        h('Les tâches planifiées'),
+        code(java`
+ScheduledExecutorService scheduler = Executors.newScheduledThreadPool(1);
+scheduler.schedule(() -> sendReminder(cartId), 30, TimeUnit.MINUTES);             // une fois, dans 30 min
+scheduler.scheduleAtFixedRate(this::purgeExpiredSessions, 0, 5, TimeUnit.MINUTES);   // toutes les 5 min`),
+        pitfall('Si une tâche lancée par `scheduleAtFixedRate` lève une exception, **toutes ses exécutions suivantes sont annulées**, sans message. Entourez toujours le corps d’une tâche périodique d’un `try/catch` qui journalise l’erreur.'),
+      ],
+    },
+    {
+      id: 's9',
+      title: 'Les outils de synchronisation',
+      blocks: [
+        table(['Outil', 'Rôle', 'Exemple réel'], [
+          ['`CountDownLatch`', 'attendre que N événements aient eu lieu (utilisable une fois)', 'démarrer l’application après le chargement de 3 caches'],
+          ['`CyclicBarrier`', 'N threads s’attendent mutuellement à un point de rendez-vous (réutilisable)', 'calcul par étapes où chaque étape exige la fin de la précédente'],
+          ['`Semaphore`', 'limiter le nombre d’accès simultanés à une ressource', 'au plus 10 appels simultanés à une API partenaire'],
+          ['`Phaser`', 'barrière réutilisable avec un nombre de participants variable', 'traitements par lots dynamiques'],
+          ['`Exchanger`', 'deux threads échangent un objet', 'rare'],
+        ]),
+        code(java`
+// Limiter la concurrence vers une API qui n'accepte que 10 connexions simultanées
+private final Semaphore partnerSlots = new Semaphore(10);
+
+public Quote fetchQuote(String sku) throws InterruptedException {
+    partnerSlots.acquire();                 // attend qu'une place se libère
+    try {
+        return partnerApi.quote(sku);
+    } finally {
+        partnerSlots.release();             // TOUJOURS libérer, même en cas d'exception
+    }
+}
+
+// Attendre le chargement de trois caches avant de déclarer l'application prête
+CountDownLatch ready = new CountDownLatch(3);
+pool.submit(() -> { loadProducts(); ready.countDown(); });
+pool.submit(() -> { loadPrices(); ready.countDown(); });
+pool.submit(() -> { loadStock(); ready.countDown(); });
+boolean ok = ready.await(30, TimeUnit.SECONDS);   // false si le délai est dépassé`),
+        h('wait et notify : le mécanisme historique'),
+        code(java`
+public class BoundedQueue<T> {
+    private final Deque<T> items = new ArrayDeque<>();
+    private final int capacity;
+
+    public BoundedQueue(int capacity) { this.capacity = capacity; }
+
+    public synchronized void put(T item) throws InterruptedException {
+        while (items.size() == capacity) {   // while et non if : réveils intempestifs possibles
+            wait();                          // libère le verrou et attend un notify
+        }
+        items.addLast(item);
+        notifyAll();                         // réveille les consommateurs en attente
+    }
+
+    public synchronized T take() throws InterruptedException {
+        while (items.isEmpty()) {
+            wait();
+        }
+        T item = items.removeFirst();
+        notifyAll();
+        return item;
+    }
+}`),
+        p('`wait()` et `notify()` doivent être appelés en détenant le verrou de l’objet (dans un bloc `synchronized`), sinon une `IllegalMonitorStateException` est levée. Dans du code moderne, on utilise directement une `BlockingQueue` (module 13, section 4), qui fait exactement cela.'),
+      ],
+    },
+    {
+      id: 's10',
+      title: 'Le modèle mémoire de Java',
+      blocks: [
+        p('Le **Java Memory Model** (JMM) définit quand une écriture faite par un thread devient visible pour un autre. Sa notion centrale est la relation **happens-before** (« se produit avant ») : si une action A se produit avant B, alors B voit tous les effets de A.'),
+        table(['Règle happens-before', 'Conséquence'], [
+          ['Libérer un verrou → acquérir le **même** verrou', 'tout ce qui a été écrit avant la sortie d’un `synchronized` est visible à l’entrée suivante'],
+          ['Écrire un champ `volatile` → le lire', 'la lecture voit l’écriture et tout ce qui la précédait'],
+          ['`thread.start()` → première action du thread', 'le nouveau thread voit l’état préparé avant `start()`'],
+          ['dernière action d’un thread → `join()` qui se termine', 'après `join()`, on voit tout ce que le thread a fait'],
+          ['soumission à un `ExecutorService` → exécution de la tâche', 'la tâche voit l’état préparé avant `submit()`'],
+          ['fin d’un constructeur → lecture des champs `final`', 'un objet immuable bien construit est vu complet par tous les threads'],
+        ]),
+        h('La publication sûre d’un objet'),
+        code(java`
+// DANGEREUX : un autre thread peut voir config != null mais avec des champs pas encore initialisés
+private Config config;
+public void reload() { config = loadConfig(); }
+
+// SÛR : volatile garantit la visibilité de l'objet complet
+private volatile Config config;
+
+// SÛR ET SIMPLE : un objet immuable dans une AtomicReference
+private final AtomicReference<Config> current = new AtomicReference<>(Config.defaults());
+public void reload() { current.set(loadConfig()); }`),
+        h('ThreadLocal : une valeur par thread'),
+        code(java`
+private static final ThreadLocal<String> CORRELATION_ID = new ThreadLocal<>();
+
+public void handle(Request request) {
+    CORRELATION_ID.set(request.header("X-Correlation-Id"));
+    try {
+        process(request);                       // n'importe quelle méthode appelée peut lire CORRELATION_ID.get()
+    } finally {
+        CORRELATION_ID.remove();                // OBLIGATOIRE dans un pool : le thread sera réutilisé
+    }
+}`),
+        p('`ThreadLocal` donne à chaque thread sa propre copie d’une variable : c’est ainsi que fonctionnent le contexte de sécurité de Spring et le MDC des logs. Oublier `remove()` dans un pool de threads fait fuir la valeur vers la requête suivante (fuite de données et de mémoire). Java 25 propose `ScopedValue`, plus sûr, pour remplacer la plupart de ces usages.'),
+      ],
+    },
   ],
   keyPoints: [
     '`start()` crée un nouveau thread ; `run()` l’exécute dans le thread courant.',
@@ -273,6 +412,9 @@ Thread.ofVirtual().name("audit-", 0).start(() -> audit.flush());`),
     '`ExecutorService` : pool de threads, `submit`, `Future.get` avec délai, toujours l’arrêter.',
     '`CompletableFuture` : `supplyAsync`, `thenApply`, `thenCompose`, `thenCombine`, `exceptionally`, avec son propre `Executor`.',
     'Virtual threads (Java 21) : des millions de threads légers pour les tâches d’entrées-sorties ; pas de pool.',
+    'Pools : fixed (file non bornée), cached (threads non bornés), single, scheduled, work-stealing, virtual ; `ThreadPoolExecutor` avec file bornée et politique de rejet.',
+    '`CountDownLatch`, `CyclicBarrier`, `Semaphore` ; `wait`/`notify` dans `synchronized` avec une boucle `while`.',
+    'Happens-before : verrous, `volatile`, `start`/`join`, champs `final` ; `ThreadLocal.remove()` dans un `finally`.',
   ],
   sources: [
     { label: 'Oracle — Concurrency (tutoriel officiel)', url: 'https://docs.oracle.com/javase/tutorial/essential/concurrency/index.html' },

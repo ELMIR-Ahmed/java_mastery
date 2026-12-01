@@ -199,6 +199,109 @@ module com.shop.billing {
         note('Dans la pratique, la plupart des applications Spring Boot n’utilisent pas de `module-info.java` et restent sur le classpath. En entretien, on attend surtout que vous sachiez ce que sont `requires`, `exports` et `opens`.'),
       ],
     },
+    {
+      id: 's7',
+      title: 'Les niveaux d’isolation des transactions',
+      blocks: [
+        p('L’isolation (le « I » de ACID) n’est pas absolue : les bases proposent plusieurs **niveaux**, du plus rapide au plus strict. Chaque niveau empêche certaines **anomalies** quand plusieurs transactions s’exécutent en même temps.'),
+        table(['Anomalie', 'Ce qui se passe', 'Exemple'], [
+          ['**Lecture sale** (dirty read)', 'lire une donnée modifiée par une transaction **non encore validée**', 'afficher un solde qui sera annulé par un rollback'],
+          ['**Lecture non répétable**', 'relire la même ligne dans la même transaction donne un résultat différent', 'le prix change entre l’affichage et la validation du panier'],
+          ['**Lecture fantôme** (phantom read)', 'relire une requête renvoie des lignes **en plus ou en moins**', 'le nombre de places réservées change pendant le calcul du taux de remplissage'],
+          ['**Mise à jour perdue**', 'deux transactions lisent puis écrivent la même ligne ; la seconde écrase la première', 'deux ventes simultanées du dernier article en stock'],
+        ]),
+        table(['Niveau', 'Lecture sale', 'Non répétable', 'Fantôme', 'Remarque'], [
+          ['`READ_UNCOMMITTED`', 'possible', 'possible', 'possible', 'presque jamais utilisé'],
+          ['`READ_COMMITTED`', 'empêchée', 'possible', 'possible', 'défaut de PostgreSQL, Oracle et SQL Server'],
+          ['`REPEATABLE_READ`', 'empêchée', 'empêchée', 'possible selon la base', 'défaut de MySQL (InnoDB)'],
+          ['`SERIALIZABLE`', 'empêchée', 'empêchée', 'empêchée', 'le plus sûr, le plus lent : des transactions peuvent échouer et doivent être rejouées'],
+        ]),
+        code(java`
+connection.setTransactionIsolation(Connection.TRANSACTION_REPEATABLE_READ);
+
+// Avec Spring
+@Transactional(isolation = Isolation.REPEATABLE_READ)
+public void reserveSeat(String flightId, String seat) { }`),
+        h('Éviter les mises à jour perdues'),
+        table(['Stratégie', 'Principe', 'Exemple'], [
+          ['**Verrou pessimiste**', 'verrouiller la ligne à la lecture : les autres attendent', '`SELECT … FOR UPDATE`, ou `@Lock(PESSIMISTIC_WRITE)` en JPA'],
+          ['**Verrou optimiste**', 'une colonne `version` ; la mise à jour échoue si la version a changé entre la lecture et l’écriture', '`@Version private long version;` en JPA → `OptimisticLockException`'],
+          ['**Mise à jour atomique**', 'faire le calcul dans la requête elle-même', '`UPDATE products SET stock = stock - 1 WHERE id = ? AND stock > 0`'],
+        ]),
+        analogy('Le verrou **pessimiste** est une salle de réunion fermée à clé : un seul occupant à la fois, les autres attendent devant la porte. Le verrou **optimiste** est un document partagé avec un numéro de version : tout le monde travaille en même temps, et celui qui enregistre une version périmée doit recharger et recommencer.'),
+      ],
+    },
+    {
+      id: 's8',
+      title: 'Opérations avancées sur les fichiers',
+      blocks: [
+        table(['Méthode', 'Rôle', 'Options utiles'], [
+          ['`Files.copy(src, dst, options…)`', 'copier', '`REPLACE_EXISTING`, `COPY_ATTRIBUTES`'],
+          ['`Files.move(src, dst, options…)`', 'déplacer ou renommer', '`ATOMIC_MOVE` : déplacement tout ou rien'],
+          ['`Files.createTempFile(prefix, suffix)`', 'fichier temporaire au nom unique', ''],
+          ['`Files.newBufferedWriter(path, options…)`', 'écrire progressivement', '`CREATE`, `APPEND`, `TRUNCATE_EXISTING`, `CREATE_NEW`'],
+          ['`Files.list(dir)`', 'contenu d’un dossier (un niveau)', 'Stream à fermer'],
+          ['`Files.walk(dir, profondeur)`', 'arborescence complète', 'Stream à fermer'],
+          ['`Files.newDirectoryStream(dir, "*.csv")`', 'filtrer avec un motif « glob »', ''],
+          ['`Files.getLastModifiedTime(path)`, `size`, `isReadable`', 'attributs', ''],
+        ]),
+        h('Écrire un fichier de façon sûre'),
+        code(java`
+// Écrire dans un fichier temporaire, puis le renommer : les lecteurs ne voient
+// jamais un fichier à moitié écrit, même si l'application plante pendant l'écriture.
+Path target = Path.of("exports", "catalogue.json");
+Path temp = Files.createTempFile(target.getParent(), "catalogue-", ".tmp");
+try (BufferedWriter writer = Files.newBufferedWriter(temp, StandardCharsets.UTF_8)) {
+    writer.write(json);
+}
+Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);`),
+        h('Le motif glob'),
+        table(['Motif', 'Correspond à'], [
+          ['`*.csv`', 'tous les fichiers `.csv` du dossier'],
+          ['`**/*.pdf`', 'tous les `.pdf` de l’arborescence (avec `PathMatcher`)'],
+          ['`facture-202?-*.pdf`', '`?` = un caractère, `*` = n’importe quelle suite'],
+          ['`*.{jpg,png}`', 'plusieurs extensions'],
+        ]),
+        pitfall('Ne construisez jamais un chemin à partir d’une saisie utilisateur sans contrôle : `Path.of("uploads").resolve(userInput)` avec `userInput = "../../etc/passwd"` sort du dossier prévu (attaque par traversée de répertoire). Normalisez avec `normalize()` et vérifiez que le résultat `startsWith` le dossier autorisé.'),
+      ],
+    },
+    {
+      id: 's9',
+      title: 'JSON avec Jackson',
+      blocks: [
+        p('Les API REST échangent du JSON. Dans l’écosystème Java, la bibliothèque **Jackson** (intégrée à Spring Boot) convertit les objets en JSON et inversement.'),
+        code(java`
+ObjectMapper mapper = new ObjectMapper()
+        .registerModule(new JavaTimeModule())                         // LocalDate, Instant… (Spring Boot le fait)
+        .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)       // dates au format ISO "2026-11-29"
+        .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);   // tolérer les champs inconnus
+
+public record OrderDto(
+        String id,
+        @JsonProperty("customer_id") String customerId,      // nom différent dans le JSON
+        BigDecimal total,
+        LocalDate createdOn,
+        @JsonIgnore String internalNote) { }                  // jamais exposé
+
+String json = mapper.writeValueAsString(order);              // objet -> JSON
+OrderDto parsed = mapper.readValue(json, OrderDto.class);    // JSON -> objet
+List<OrderDto> list = mapper.readValue(jsonArray, new TypeReference<List<OrderDto>>() { });`),
+        table(['Annotation', 'Rôle'], [
+          ['`@JsonProperty("nom")`', 'nom du champ dans le JSON'],
+          ['`@JsonIgnore`', 'exclure un champ'],
+          ['`@JsonInclude(Include.NON_NULL)`', 'ne pas écrire les champs `null`'],
+          ['`@JsonFormat(pattern = "dd/MM/yyyy")`', 'format d’une date'],
+          ['`@JsonCreator`', 'constructeur ou fabrique à utiliser pour désérialiser'],
+          ['`@JsonIgnoreProperties(ignoreUnknown = true)`', 'tolérer les champs inconnus pour une classe'],
+        ]),
+        list([
+          'Les **records** sont pris en charge directement : ce sont les DTO idéaux.',
+          '`new TypeReference<List<OrderDto>>() { }` contourne l’effacement de type (module 9) : c’est une classe anonyme qui garde l’information générique.',
+          'Sérialiser une entité JPA avec des relations bidirectionnelles provoque une récursion infinie : exposez des DTO.',
+        ]),
+        tip('`BigDecimal` est sérialisé en nombre JSON (`19.99`). Les clients JavaScript lisent les nombres en `double` : pour des montants exacts, certaines API préfèrent les envoyer en centimes entiers ou en chaînes de caractères.'),
+      ],
+    },
   ],
   keyPoints: [
     '`Path.of`, `Files.readAllLines`, `Files.writeString`, `Files.createDirectories` ; précisez l’encodage.',
@@ -209,6 +312,9 @@ module com.shop.billing {
     'Toujours `PreparedStatement` contre l’injection SQL.',
     'Transactions : `setAutoCommit(false)`, `commit`, `rollback` ; propriétés ACID.',
     'Modules : `module-info.java` avec `requires`, `exports`, `opens`.',
+    'Isolation : lectures sales, non répétables, fantômes ; READ_COMMITTED (défaut courant) à SERIALIZABLE ; verrous pessimiste et optimiste (`@Version`).',
+    'Écriture sûre : fichier temporaire puis `Files.move(..., ATOMIC_MOVE)` ; se protéger de la traversée de répertoire.',
+    'Jackson : `ObjectMapper`, `JavaTimeModule`, `@JsonProperty`, `@JsonIgnore`, `TypeReference` ; exposer des DTO, pas des entités.',
   ],
   sources: [
     { label: 'Oracle — File I/O (NIO.2) (tutoriel officiel)', url: 'https://docs.oracle.com/javase/tutorial/essential/io/fileio.html' },

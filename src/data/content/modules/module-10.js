@@ -280,6 +280,136 @@ Optional<Integer> second = employees.stream()
         .findFirst();`),
       ],
     },
+    {
+      id: 's9',
+      title: 'Créer et découper des Streams',
+      blocks: [
+        table(['Source', 'Exemple', 'Remarque'], [
+          ['collection', '`orders.stream()`', 'le cas le plus courant'],
+          ['valeurs', '`Stream.of("MA", "FR")`', ''],
+          ['valeur peut-être nulle', '`Stream.ofNullable(coupon)`', 'Stream vide si `null` (Java 9)'],
+          ['tableau', '`Arrays.stream(prices)`', 'donne un `IntStream` pour un `int[]`'],
+          ['intervalle', '`IntStream.range(0, 10)`, `rangeClosed(1, 12)`', 'fin exclue / incluse'],
+          ['suite', '`Stream.iterate(1, n -> n * 2)`', 'infinie : à limiter avec `limit`'],
+          ['suite bornée', '`Stream.iterate(1, n -> n <= 1024, n -> n * 2)`', 'Java 9, comme une boucle `for`'],
+          ['générateur', '`Stream.generate(UUID::randomUUID)`', 'infinie'],
+          ['caractères', '`"abc".chars()`', '`IntStream` de codes'],
+          ['fichier', '`Files.lines(path)`', 'à fermer (module 14)'],
+          ['concaténation', '`Stream.concat(a, b)`', ''],
+        ]),
+        h('Découper un Stream'),
+        code(java`
+List<Integer> hourlyErrors = List.of(0, 0, 3, 8, 2, 0, 5);
+
+hourlyErrors.stream().takeWhile(n -> n == 0).count();     // 2 : tant que la condition est vraie, puis on s'arrête
+hourlyErrors.stream().dropWhile(n -> n == 0).toList();    // [3, 8, 2, 0, 5] : ignore le début tant que c'est vrai
+hourlyErrors.stream().filter(n -> n == 0).count();        // 3 : filter parcourt TOUT le Stream
+hourlyErrors.stream().skip(2).limit(3).toList();          // [3, 8, 2] : pagination`),
+        h('Passer d’un type de Stream à un autre'),
+        table(['Méthode', 'De', 'Vers'], [
+          ['`mapToInt`, `mapToLong`, `mapToDouble`', '`Stream<T>`', 'Stream primitif'],
+          ['`mapToObj`', 'Stream primitif', '`Stream<T>`'],
+          ['`boxed()`', '`IntStream`', '`Stream<Integer>`'],
+          ['`asLongStream()`, `asDoubleStream()`', '`IntStream`', 'autre Stream primitif'],
+          ['`summaryStatistics()`', 'Stream primitif', 'nombre, somme, min, max et moyenne en un seul passage'],
+        ]),
+        code(java`
+IntSummaryStatistics stats = orders.stream().mapToInt(Order::itemCount).summaryStatistics();
+stats.getAverage(); stats.getMax(); stats.getCount();
+
+List<String> invoiceNumbers = IntStream.rangeClosed(1, 5)
+        .mapToObj(i -> String.format(Locale.ROOT, "FAC-2026-%04d", i))
+        .toList();                       // [FAC-2026-0001, …, FAC-2026-0005]`),
+        h('L’ordre des opérations compte'),
+        code(java`
+// Moins efficace : trie TOUTES les commandes, puis en garde 10
+orders.stream().sorted(byTotalDesc).filter(Order::isPaid).limit(10).toList();
+
+// Mieux : filtrer d'abord réduit le volume à trier
+orders.stream().filter(Order::isPaid).sorted(byTotalDesc).limit(10).toList();`),
+        tip('Placez les `filter` le plus tôt possible et les opérations coûteuses (`sorted`, `distinct`, appels externes dans `map`) le plus tard possible. `sorted` et `distinct` doivent mémoriser des éléments : ce sont des opérations **avec état**.'),
+      ],
+    },
+    {
+      id: 's10',
+      title: 'Collecteurs avancés',
+      blocks: [
+        code(java`
+// Regroupement à deux niveaux : chiffre d'affaires par pays, puis par catégorie
+Map<String, Map<String, BigDecimal>> revenue = sales.stream()
+        .collect(Collectors.groupingBy(Sale::country,
+                 Collectors.groupingBy(Sale::category,
+                         Collectors.reducing(BigDecimal.ZERO, Sale::amount, BigDecimal::add))));
+
+// mapping : ne garder qu'un attribut dans chaque groupe
+Map<OrderStatus, Set<String>> customersByStatus = orders.stream()
+        .collect(Collectors.groupingBy(Order::status, Collectors.mapping(Order::customerId, Collectors.toSet())));
+
+// filtering (Java 9) : garder les groupes vides, contrairement à un filter avant groupingBy
+Map<String, Long> bigOrdersPerCustomer = orders.stream()
+        .collect(Collectors.groupingBy(Order::customerId,
+                 Collectors.filtering(o -> o.total().compareTo(THRESHOLD) > 0, Collectors.counting())));
+
+// flatMapping (Java 9) : toutes les références commandées par client
+Map<String, Set<String>> skusByCustomer = orders.stream()
+        .collect(Collectors.groupingBy(Order::customerId,
+                 Collectors.flatMapping(o -> o.lines().stream().map(OrderLine::sku), Collectors.toSet())));
+
+// collectingAndThen : transformer le résultat final
+List<String> frozen = names.stream().collect(Collectors.collectingAndThen(Collectors.toList(), List::copyOf));
+
+// teeing (Java 12) : deux collecteurs en un seul passage
+record MinMax(Optional<BigDecimal> min, Optional<BigDecimal> max) { }
+MinMax range = orders.stream().map(Order::total).collect(Collectors.teeing(
+        Collectors.minBy(Comparator.naturalOrder()),
+        Collectors.maxBy(Comparator.naturalOrder()),
+        MinMax::new));
+
+// toMap avec fusion ET type de map choisi (ordre d'insertion conservé)
+Map<String, BigDecimal> totals = orders.stream()
+        .collect(Collectors.toMap(Order::customerId, Order::total, BigDecimal::add, LinkedHashMap::new));`),
+        table(['Collecteur', 'Résultat'], [
+          ['`counting()`', '`Long`'],
+          ['`summingInt/Long/Double(f)`', 'somme'],
+          ['`averagingInt/Long/Double(f)`', 'moyenne (`Double`)'],
+          ['`minBy(cmp)`, `maxBy(cmp)`', '`Optional<T>`'],
+          ['`reducing(identité, f, op)`', 'réduction personnalisée (utile avec `BigDecimal`)'],
+          ['`summarizingInt(f)`', '`IntSummaryStatistics`'],
+          ['`toCollection(TreeSet::new)`', 'collection de type choisi'],
+          ['`toUnmodifiableList()`, `toUnmodifiableMap(...)`', 'collections immuables'],
+        ]),
+        pitfall('`groupingBy` sans fabrique de map produit une `HashMap` : l’ordre des clés n’est pas garanti. Pour un résultat trié, passez `TreeMap::new` ; pour l’ordre d’apparition, `LinkedHashMap::new`.'),
+      ],
+    },
+    {
+      id: 's11',
+      title: 'Les Streams parallèles en détail',
+      blocks: [
+        p('`parallelStream()` (ou `.parallel()`) découpe la source en morceaux traités par plusieurs threads du `ForkJoinPool.commonPool()`, puis combine les résultats. Le code ne change pas, mais les conditions de rentabilité sont strictes.'),
+        table(['Favorable', 'Défavorable'], [
+          ['beaucoup de données (des centaines de milliers d’éléments)', 'quelques centaines d’éléments : le découpage coûte plus qu’il ne rapporte'],
+          ['calcul coûteux par élément, sur le processeur', 'appels réseau ou base de données dans `map` (ils bloquent le pool commun)'],
+          ['source facile à découper : `ArrayList`, tableau, `IntStream.range`', '`LinkedList`, `Stream.iterate`, fichiers'],
+          ['opérations sans état, associatives : `sum`, `max`, `filter`', '`sorted`, `limit`, `findFirst` sur un Stream ordonné'],
+        ]),
+        code(java`
+// Correct : réduction associative sans effet de bord
+long total = transactions.parallelStream().mapToLong(Transaction::amountCents).sum();
+
+// FAUX : ArrayList n'est pas thread-safe -> éléments perdus ou ArrayIndexOutOfBoundsException
+List<String> ids = new ArrayList<>();
+transactions.parallelStream().forEach(t -> ids.add(t.id()));
+
+// Correct : laisser le Stream construire la collection
+List<String> safeIds = transactions.parallelStream().map(Transaction::id).toList();`),
+        list([
+          '`forEach` ne respecte pas l’ordre en parallèle ; `forEachOrdered` le respecte, au prix de la performance.',
+          '`findAny()` est plus rapide que `findFirst()` en parallèle, si l’ordre n’a pas d’importance.',
+          '`reduce` exige une opération **associative** et une identité neutre : `reduce(0, Integer::sum)` est correct, `reduce(10, Integer::sum)` ajouterait 10 une fois par morceau.',
+        ]),
+        tip('Mesurez avant d’adopter un Stream parallèle (avec un outil comme JMH) : dans une application web, chaque requête tourne déjà dans son propre thread, et paralléliser à l’intérieur d’une requête dégrade souvent les performances globales.'),
+      ],
+    },
   ],
   keyPoints: [
     'Interface fonctionnelle = une seule méthode abstraite ; une lambda en fournit l’implémentation.',
@@ -290,6 +420,9 @@ Optional<Integer> second = employees.stream()
     '`groupingBy`, `partitioningBy`, `toMap` (attention aux doublons), `joining`.',
     '`Optional` comme type de retour ; `orElse` toujours évalué, `orElseGet` seulement si vide.',
     'Pas d’effet de bord dans `map`/`filter` ; prudence avec `parallelStream()`.',
+    '`takeWhile`/`dropWhile` s’arrêtent au premier élément qui ne correspond plus, contrairement à `filter` ; `boxed`, `mapToObj`, `summaryStatistics`.',
+    'Collecteurs avancés : groupingBy à plusieurs niveaux, `mapping`, `filtering`, `flatMapping`, `collectingAndThen`, `teeing`.',
+    'Streams parallèles : gros volumes, calcul CPU, opérations associatives sans effet de bord ; jamais d’appels bloquants.',
   ],
   sources: [
     { label: 'Oracle — Lambda Expressions (tutoriel officiel)', url: 'https://docs.oracle.com/javase/tutorial/java/javaOO/lambdaexpressions.html' },

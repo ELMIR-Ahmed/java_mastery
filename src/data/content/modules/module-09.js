@@ -261,6 +261,126 @@ for (int status : statuses) {
 }`),
       ],
     },
+    {
+      id: 's9',
+      title: 'Parcourir et modifier une collection',
+      blocks: [
+        table(['Technique', 'Modification autorisée pendant le parcours', 'Usage'], [
+          ['`for (T x : list)`', 'aucune (sinon `ConcurrentModificationException`)', 'lecture simple'],
+          ['`for (int i = 0; i < list.size(); i++)`', 'oui, mais attention aux index après une suppression', 'besoin de l’index'],
+          ['`Iterator` + `it.remove()`', 'suppression de l’élément courant', 'suppression conditionnelle complexe'],
+          ['`ListIterator`', 'suppression, remplacement (`set`) et ajout (`add`), dans les deux sens', 'transformation en place d’une liste'],
+          ['`list.removeIf(predicate)`', 'suppression', 'le plus lisible'],
+          ['`list.replaceAll(operator)`', 'remplacement de chaque élément', 'normaliser des valeurs'],
+          ['`map.entrySet().removeIf(...)`', 'suppression d’entrées', 'purger un cache'],
+          ['`map.replaceAll((k, v) -> ...)`', 'remplacement des valeurs', 'appliquer une remise à tous les prix'],
+        ]),
+        code(java`
+List<String> emails = new ArrayList<>(List.of(" Salma@Shop.MA", "omar@shop.ma ", "invalid"));
+emails.replaceAll(e -> e.strip().toLowerCase(Locale.ROOT));
+emails.removeIf(e -> !e.contains("@"));                     // [salma@shop.ma, omar@shop.ma]
+
+ListIterator<OrderLine> it = lines.listIterator();
+while (it.hasNext()) {
+    OrderLine line = it.next();
+    if (line.quantity() == 0) it.remove();                  // supprimer
+    else if (line.isGift()) it.set(line.withPrice(BigDecimal.ZERO));   // remplacer
+}
+
+Map<String, BigDecimal> prices = new HashMap<>(catalog);
+prices.replaceAll((sku, price) -> price.multiply(new BigDecimal("0.90")));    // -10 % partout
+prices.entrySet().removeIf(entry -> entry.getValue().signum() == 0);`),
+        h('Fail-fast ou faiblement cohérent ?'),
+        table(['Famille', 'Comportement si la collection change pendant le parcours', 'Exemples'], [
+          ['**Fail-fast**', 'lève une `ConcurrentModificationException` dès que possible', '`ArrayList`, `HashMap`, `HashSet`'],
+          ['**Copie à l’écriture**', 'l’itérateur parcourt une photo de la collection au moment de sa création', '`CopyOnWriteArrayList`'],
+          ['**Faiblement cohérent**', 'pas d’exception ; peut voir ou non les changements faits pendant le parcours', '`ConcurrentHashMap`, `ConcurrentLinkedQueue`'],
+        ]),
+        p('Le comportement fail-fast n’est **pas une garantie** : il sert à détecter des bugs, pas à rendre le code thread-safe (souvenez-vous de l’exercice où supprimer l’avant-dernier élément ne lève aucune exception).'),
+      ],
+    },
+    {
+      id: 's10',
+      title: 'Les boîtes à outils Collections et Arrays',
+      blocks: [
+        table(['Méthode', 'Rôle'], [
+          ['`Collections.sort(list)` / `list.sort(cmp)`', 'trier (tri fusion stable, O(n log n))'],
+          ['`Collections.reverse(list)`, `shuffle(list)`', 'inverser, mélanger'],
+          ['`Collections.max(coll)`, `min(coll, cmp)`', 'plus grand, plus petit'],
+          ['`Collections.frequency(coll, x)`', 'nombre d’occurrences'],
+          ['`Collections.nCopies(3, "-")`', 'liste immuable de n copies'],
+          ['`Collections.emptyList()`, `emptyMap()`', 'collections vides immuables (à renvoyer au lieu de `null`)'],
+          ['`Collections.swap(list, i, j)`', 'échanger deux éléments'],
+          ['`Collections.disjoint(a, b)`', '`true` si aucun élément commun'],
+          ['`Collections.binarySearch(sorted, x)`', 'recherche dichotomique dans une liste **triée**'],
+        ]),
+        table(['Méthode', 'Rôle'], [
+          ['`Arrays.sort(tab)`', 'trier (dual-pivot quicksort pour les primitifs, tri stable pour les objets)'],
+          ['`Arrays.binarySearch(tab, x)`', 'recherche dans un tableau trié ; résultat négatif si absent'],
+          ['`Arrays.toString(tab)`', '`[1, 2, 3]` au lieu de `[I@1b6d3586`'],
+          ['`Arrays.deepToString(matrix)`', 'affichage d’un tableau à plusieurs dimensions'],
+          ['`Arrays.equals(a, b)`', 'compare le **contenu** (`a.equals(b)` compare les références !)'],
+          ['`Arrays.fill(tab, 0)`', 'remplir'],
+          ['`Arrays.copyOf(tab, n)`, `copyOfRange(tab, from, to)`', 'copier (et agrandir ou tronquer)'],
+          ['`Arrays.asList(...)`', 'vue liste de taille fixe (module 6)'],
+          ['`Arrays.stream(tab)`', 'Stream sur un tableau'],
+        ]),
+        code(java`
+int[] responseTimes = {120, 45, 300, 87};
+Arrays.sort(responseTimes);                        // [45, 87, 120, 300]
+Arrays.binarySearch(responseTimes, 120);           // 2
+Arrays.binarySearch(responseTimes, 100);           // -3 : -(point d'insertion) - 1
+System.out.println(responseTimes);                 // [I@6d06d69c  : pas lisible
+System.out.println(Arrays.toString(responseTimes));// [45, 87, 120, 300]
+
+int[] a = {1, 2}, b = {1, 2};
+a.equals(b);                                       // false : références différentes
+Arrays.equals(a, b);                               // true
+
+Set<String> morning = new HashSet<>(List.of("A", "B", "C"));
+Set<String> evening = Set.of("B", "C", "D");
+Set<String> both = new HashSet<>(morning);
+both.retainAll(evening);                           // intersection : [B, C]
+morning.addAll(evening);                           // union : [A, B, C, D]
+morning.removeAll(Set.of("A"));                    // différence`),
+        tip('Une recherche dichotomique (`binarySearch`) est en O(log n) au lieu de O(n), mais elle n’a de sens que sur des données **déjà triées** : sur un tableau non trié, le résultat est imprévisible.'),
+      ],
+    },
+    {
+      id: 's11',
+      title: 'NavigableMap et NavigableSet',
+      blocks: [
+        p('`TreeMap` et `TreeSet` implémentent `NavigableMap` et `NavigableSet` : en plus de trier, ils savent répondre à des questions de **voisinage** en O(log n).'),
+        table(['Méthode', 'Renvoie'], [
+          ['`floorKey(k)`', 'la plus grande clé ≤ k'],
+          ['`ceilingKey(k)`', 'la plus petite clé ≥ k'],
+          ['`lowerKey(k)` / `higherKey(k)`', 'strictement inférieure / supérieure'],
+          ['`firstKey()` / `lastKey()`', 'la plus petite / la plus grande'],
+          ['`headMap(k)` / `tailMap(k)`', 'vue des clés < k / ≥ k'],
+          ['`subMap(a, b)`', 'vue des clés dans [a, b['],
+          ['`descendingMap()`', 'vue dans l’ordre inverse'],
+          ['`pollFirstEntry()`', 'retire et renvoie la plus petite entrée'],
+        ]),
+        code(java`
+// Barème de frais de livraison par tranche de poids (en grammes)
+NavigableMap<Integer, BigDecimal> shippingRates = new TreeMap<>(Map.of(
+        0, new BigDecimal("4.90"),
+        2_000, new BigDecimal("7.90"),
+        10_000, new BigDecimal("14.90"),
+        30_000, new BigDecimal("39.00")));
+
+shippingRates.floorEntry(1_500).getValue();     // 4.90  : tranche 0 - 2 kg
+shippingRates.floorEntry(2_000).getValue();     // 7.90  : tranche 2 - 10 kg
+shippingRates.floorEntry(25_000).getValue();    // 14.90 : tranche 10 - 30 kg
+
+// Créneaux de rendez-vous libres après 14 h
+NavigableSet<LocalTime> freeSlots = new TreeSet<>(List.of(
+        LocalTime.of(9, 0), LocalTime.of(11, 30), LocalTime.of(14, 0), LocalTime.of(16, 30)));
+freeSlots.tailSet(LocalTime.of(14, 0), true);   // [14:00, 16:30]
+freeSlots.higher(LocalTime.of(14, 0));          // 16:30`),
+        analogy('Une `TreeMap` est une **grille tarifaire** : pour un poids de 1,5 kg, on cherche la ligne juste en dessous (« à partir de 0 kg »). `floorEntry` fait exactement cela, sans parcourir toute la grille.'),
+      ],
+    },
   ],
   keyPoints: [
     'Déclarez avec l’interface (`List`, `Map`), choisissez l’implémentation à droite.',
@@ -271,6 +391,9 @@ for (int status : statuses) {
     'Méthodes utiles : `getOrDefault`, `putIfAbsent`, `merge`, `computeIfAbsent`, `entrySet`.',
     '`Comparator.comparing().thenComparing()` ; jamais de soustraction dans `compareTo`.',
     'Generics : vérifiés à la compilation puis effacés ; PECS : `? extends` pour lire, `? super` pour écrire.',
+    '`removeIf`, `replaceAll`, `ListIterator` pour modifier en parcourant ; fail-fast n’est pas une garantie de thread-safety.',
+    '`Arrays.toString`, `Arrays.equals`, `binarySearch` (sur données triées) ; `retainAll`, `addAll`, `removeAll` pour les opérations d’ensembles.',
+    '`TreeMap.floorEntry`, `ceilingKey`, `headMap`, `tailMap` : recherches par voisinage en O(log n).',
   ],
   sources: [
     { label: 'Oracle — Collections (tutoriel officiel)', url: 'https://docs.oracle.com/javase/tutorial/collections/index.html' },

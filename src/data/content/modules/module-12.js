@@ -164,6 +164,88 @@ java -Xms512m -Xmx2g -XX:+UseG1GC -XX:+HeapDumpOnOutOfMemoryError -jar order-ser
         ]),
       ],
     },
+    {
+      id: 's7',
+      title: 'Le chargement d’une classe en détail',
+      blocks: [
+        p('Entre le fichier `.class` et le premier appel de méthode, une classe passe par trois grandes étapes.'),
+        table(['Étape', 'Ce qui se passe'], [
+          ['**1. Chargement** (loading)', 'le chargeur trouve le fichier `.class` (classpath, module, JAR) et crée l’objet `Class` correspondant'],
+          ['**2a. Vérification** (linking)', 'la JVM vérifie que le bytecode est valide et sûr : types cohérents, pas d’accès mémoire interdit'],
+          ['**2b. Préparation**', 'les champs `static` reçoivent leur valeur **par défaut** (0, `null`, `false`)'],
+          ['**2c. Résolution**', 'les références symboliques vers d’autres classes et méthodes sont reliées (souvent à la demande)'],
+          ['**3. Initialisation**', 'les initialiseurs `static` et les blocs `static { }` s’exécutent, **dans l’ordre du fichier**'],
+        ]),
+        p('L’initialisation a lieu une seule fois, au **premier usage actif** de la classe : création d’une instance, appel d’une méthode `static`, accès à un champ `static` non constant, ou initialisation d’une sous-classe. Une constante `static final` d’un type primitif ou `String`, connue à la compilation, ne déclenche **pas** l’initialisation : sa valeur est recopiée dans le code appelant.'),
+        code(java`
+public class AppConfig {
+    static { System.out.println("initialisation de AppConfig"); }
+    public static final String VERSION = "2.4.0";             // constante : copiée à la compilation
+    public static final Instant STARTED_AT = Instant.now();   // pas une constante de compilation
+}
+
+System.out.println(AppConfig.VERSION);      // n'initialise PAS la classe : rien d'autre ne s'affiche
+System.out.println(AppConfig.STARTED_AT);   // "initialisation de AppConfig", puis la date`),
+        h('ClassNotFoundException ou NoClassDefFoundError ?'),
+        table(['', '`ClassNotFoundException`', '`NoClassDefFoundError`'], [
+          ['Type', 'exception checked', '`Error`'],
+          ['Quand', 'chargement **dynamique** par son nom : `Class.forName("org.postgresql.Driver")`', 'une classe présente **à la compilation** est introuvable **à l’exécution**'],
+          ['Cause typique', 'pilote ou plugin absent du classpath', 'JAR oublié au déploiement, ou initialisation `static` qui a échoué une première fois'],
+        ]),
+        tip('Un `NoClassDefFoundError: Could not initialize class X` signifie que le bloc `static` de X a levé une exception lors d’une tentative précédente : cherchez plus haut dans les logs un `ExceptionInInitializerError`, c’est lui qui donne la vraie cause.'),
+      ],
+    },
+    {
+      id: 's8',
+      title: 'Les zones mémoire et leurs erreurs',
+      blocks: [
+        table(['Zone', 'Contenu', 'Réglage', 'Erreur quand elle est pleine'], [
+          ['Tas (heap)', 'objets et tableaux ; depuis Java 7, aussi le String Pool', '`-Xms`, `-Xmx`', '`OutOfMemoryError: Java heap space`'],
+          ['Metaspace', 'métadonnées des classes chargées (hors du tas, en mémoire native)', '`-XX:MaxMetaspaceSize`', '`OutOfMemoryError: Metaspace`'],
+          ['Pile de chaque thread', 'cadres d’appel', '`-Xss`', '`StackOverflowError`'],
+          ['Mémoire directe', 'tampons `ByteBuffer.allocateDirect` (réseau, Netty)', '`-XX:MaxDirectMemorySize`', '`OutOfMemoryError: Direct buffer memory`'],
+          ['Cache de code', 'code machine produit par le JIT', '`-XX:ReservedCodeCacheSize`', 'avertissement, puis le JIT s’arrête'],
+          ['Threads du système', 'un thread natif par platform thread', 'limites du système et du conteneur', '`OutOfMemoryError: unable to create native thread`'],
+        ]),
+        list([
+          '`Java heap space` : trop d’objets vivants. Fuite mémoire, ou tas trop petit pour la charge réelle.',
+          '`GC overhead limit exceeded` : la JVM passe plus de 98 % de son temps à faire du GC pour récupérer moins de 2 % de mémoire. Presque toujours une fuite.',
+          '`Metaspace` : trop de classes chargées, souvent à cause de classes générées dynamiquement (proxys) ou de redéploiements à chaud qui ne libèrent pas leurs chargeurs.',
+          '`unable to create native thread` : trop de threads (un pool non borné, ou des threads jamais arrêtés). Les virtual threads (module 13) évitent ce problème pour les tâches d’entrées-sorties.',
+        ]),
+        h('Où vivent les String et les variables static ?'),
+        p('Depuis Java 7, le String Pool est dans le **tas** : les chaînes internées peuvent être libérées par le GC. Depuis Java 8, la PermGen a été remplacée par la **Metaspace** : les métadonnées de classes vivent en mémoire native, mais les **valeurs** des champs `static` (les objets qu’ils référencent) sont dans le tas. Un champ `static` est une **racine** du GC : tout ce qu’il référence reste vivant tant que la classe est chargée.'),
+      ],
+    },
+    {
+      id: 's9',
+      title: 'Comment travaille un ramasse-miettes',
+      blocks: [
+        table(['Phase', 'Rôle'], [
+          ['**Marquage** (mark)', 'partir des racines et marquer tous les objets atteignables'],
+          ['**Balayage** (sweep)', 'libérer la mémoire des objets non marqués'],
+          ['**Compactage** (compact)', 'rapprocher les objets survivants pour éviter la fragmentation'],
+          ['**Copie** (copy)', 'variante : copier les survivants dans une zone vide, et libérer toute l’ancienne zone d’un coup (jeune génération)'],
+        ]),
+        p('Les références **circulaires** ne posent aucun problème : deux objets qui se référencent l’un l’autre, mais qu’aucune racine n’atteint, sont libérés tous les deux. Java n’utilise pas de comptage de références.'),
+        h('Le fonctionnement de G1'),
+        list([
+          'Le tas est découpé en **régions** de taille égale (1 à 32 Mo), chacune jouant le rôle d’Eden, de Survivor ou d’ancienne génération selon les besoins.',
+          'G1 collecte en priorité les régions qui contiennent le plus de déchets : d’où son nom, « Garbage First ».',
+          'On lui donne un objectif de pause (`-XX:MaxGCPauseMillis=200` par défaut), qu’il essaie de respecter en choisissant combien de régions traiter.',
+          'Un objet de plus de la moitié d’une région est un objet **humongous**, alloué directement dans des régions contiguës : les très gros tableaux sont coûteux.',
+        ]),
+        h('Les optimisations de la JVM qui réduisent le travail du GC'),
+        list([
+          '**TLAB** (Thread-Local Allocation Buffer) : chaque thread alloue dans sa propre zone de l’Eden, sans verrou. Créer un objet coûte à peine plus qu’incrémenter un pointeur.',
+          '**Escape analysis** : si le JIT prouve qu’un objet ne sort jamais d’une méthode, il peut éviter de l’allouer dans le tas (ses champs deviennent de simples variables).',
+          '**Déduplication des String** (`-XX:+UseStringDeduplication` avec G1) : les chaînes de même contenu partagent le même tableau de caractères.',
+        ]),
+        output(`
+[2.345s][info][gc] GC(12) Pause Young (Normal) (G1 Evacuation Pause) 512M->128M(1024M) 8.215ms`, 'Une ligne de journal GC (-Xlog:gc)'),
+        p('Elle se lit ainsi : 12e passage du GC, collecte de la jeune génération, le tas utilisé est passé de 512 Mo à 128 Mo sur 1 Go alloué, et la pause a duré 8 ms. Si le niveau **après** collecte augmente à chaque passage, suspectez une fuite.'),
+      ],
+    },
   ],
   keyPoints: [
     'Chargeurs bootstrap, platform, application, avec délégation au parent.',
@@ -175,6 +257,9 @@ java -Xms512m -Xmx2g -XX:+UseG1GC -XX:+HeapDumpOnOutOfMemoryError -jar order-ser
     'Références forte, douce, faible, fantôme ; `WeakHashMap`.',
     'Fuite = objet inutile encore référencé : collections `static`, listeners, `ThreadLocal`, ressources non fermées.',
     '`-Xms`, `-Xmx`, `-Xss`, `-XX:+HeapDumpOnOutOfMemoryError`.',
+    'Chargement, vérification, préparation, résolution, initialisation ; une constante de compilation n’initialise pas la classe.',
+    '`ClassNotFoundException` (chargement par nom) vs `NoClassDefFoundError` (classe absente à l’exécution).',
+    'Erreurs mémoire : heap space, GC overhead, Metaspace, direct buffer, native thread ; GC : marquage, balayage, compactage.',
   ],
   sources: [
     { label: 'Java Virtual Machine Specification SE 21 — Chapitre 2, Structure of the JVM', url: 'https://docs.oracle.com/javase/specs/jvms/se21/html/jvms-2.html' },

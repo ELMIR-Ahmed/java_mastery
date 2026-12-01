@@ -245,6 +245,84 @@ int counter = 0;
         pitfall('Question fréquente : « Quelle différence entre `final`, `finally` et `finalize()` ? » `final` est un modificateur. `finally` est le bloc d’un `try` toujours exécuté (module 11). `finalize()` est une ancienne méthode de nettoyage de `Object`, dépréciée depuis Java 9 et à ne plus utiliser.'),
       ],
     },
+    {
+      id: 's8',
+      title: 'Bien concevoir une méthode',
+      blocks: [
+        p('En entretien comme en revue de code, on juge vite la qualité d’un développeur à ses méthodes. Voici les critères que les équipes appliquent.'),
+        table(['Critère', 'À faire', 'À éviter'], [
+          ['Nom', 'un verbe qui dit ce que fait la méthode : `calculateShippingCost`, `findActiveCustomers`', '`process`, `doIt`, `handleData`'],
+          ['Taille', 'une seule responsabilité, quelques lignes', 'une méthode de 200 lignes avec des commentaires « étape 1, étape 2 »'],
+          ['Paramètres', '0 à 3 ; au-delà, un objet paramètre (record) ou un Builder', '`createUser(String, String, String, String, boolean, int)`'],
+          ['Paramètres booléens', 'deux méthodes explicites : `archive()` et `restore()`', '`update(order, true)` : que signifie `true` ?'],
+          ['Retour', 'un `Optional`, une collection vide, ou une exception explicite', 'renvoyer `null` pour signifier « rien »'],
+          ['Effets de bord', 'séparer les questions (requêtes) des actions (commandes)', 'une méthode `isValid()` qui modifie l’objet'],
+          ['Validation', 'clauses de garde au début', 'des vérifications dispersées dans le corps'],
+        ]),
+        code(java`
+// Avant : six paramètres, un booléen mystérieux
+Invoice create(String customerId, String email, BigDecimal amount, String currency, boolean urgent, int dueDays) { }
+
+// Après : un objet paramètre immuable, qui se valide lui-même
+public record InvoiceRequest(String customerId, String email, Money amount, Priority priority, Period paymentTerm) {
+    public InvoiceRequest {
+        Objects.requireNonNull(customerId, "customerId");
+        Objects.requireNonNull(amount, "amount");
+    }
+}
+Invoice create(InvoiceRequest request) { }`),
+        h('Séparer commandes et requêtes'),
+        p('Une **requête** renvoie une information sans rien modifier (`getBalance()`, `isExpired()`). Une **commande** modifie l’état et ne renvoie rien, ou un résultat de l’action (`withdraw(amount)`). Mélanger les deux crée des surprises : appeler deux fois une méthode « de lecture » ne doit jamais changer le résultat.'),
+        h('Les fonctions pures'),
+        p('Une méthode **pure** ne dépend que de ses paramètres et ne modifie rien à l’extérieur. Elle renvoie toujours le même résultat pour les mêmes arguments. Elle est triviale à tester, sûre en concurrence, et facile à comprendre.'),
+        code(java`
+// Pure : testable sans aucun objet ni mock
+static BigDecimal applyVat(BigDecimal amountExclTax, BigDecimal rate) {
+    return amountExclTax.multiply(BigDecimal.ONE.add(rate)).setScale(2, RoundingMode.HALF_UP);
+}
+
+// Impure : dépend de l'heure, de la base et modifie un compteur
+BigDecimal price(String sku) {
+    callCount++;
+    Product product = repository.find(sku);
+    return LocalTime.now().getHour() < 12 ? product.morningPrice() : product.price();
+}`),
+        tip('Isolez la logique métier dans des méthodes pures, et gardez les effets de bord (base de données, réseau, heure, aléatoire) aux extrémités. C’est l’idée centrale de l’architecture hexagonale et de cette plateforme elle-même.'),
+      ],
+    },
+    {
+      id: 's9',
+      title: 'La classe utilitaire Objects',
+      blocks: [
+        p('`java.util.Objects` (Java 7, enrichie depuis) regroupe des méthodes `static` qui gèrent proprement `null`. On la croise dans presque tous les projets.'),
+        table(['Méthode', 'Rôle', 'Exemple'], [
+          ['`requireNonNull(x, "nom")`', 'lever une `NullPointerException` claire si `x` est `null`', 'validation d’un paramètre de constructeur'],
+          ['`requireNonNullElse(x, défaut)`', '`x` s’il n’est pas `null`, sinon la valeur par défaut (Java 9)', '`requireNonNullElse(locale, Locale.FRANCE)`'],
+          ['`requireNonNullElseGet(x, supplier)`', 'idem, la valeur par défaut n’est calculée que si nécessaire', ''],
+          ['`equals(a, b)`', 'comparer sans risque de `NullPointerException`', '`Objects.equals(order.coupon(), code)`'],
+          ['`hash(a, b, c)`', 'calculer un `hashCode` à partir de plusieurs champs', 'dans `hashCode()`'],
+          ['`hashCode(x)`', '0 pour `null`, sinon `x.hashCode()`', ''],
+          ['`toString(x, défaut)`', 'texte de `x`, ou la valeur par défaut si `null`', 'affichage'],
+          ['`isNull(x)` / `nonNull(x)`', 'tests utilisables comme référence de méthode', '`list.stream().filter(Objects::nonNull)`'],
+          ['`checkIndex(i, taille)`', 'lever `IndexOutOfBoundsException` si l’index est invalide (Java 9)', 'accès à un tableau'],
+        ]),
+        code(java`
+public final class Shipment {
+    private final String trackingNumber;
+    private final Address destination;
+
+    public Shipment(String trackingNumber, Address destination) {
+        this.trackingNumber = Objects.requireNonNull(trackingNumber, "trackingNumber");
+        this.destination = Objects.requireNonNull(destination, "destination");
+    }
+}
+
+new Shipment(null, address);
+// java.lang.NullPointerException: trackingNumber
+// -> l'erreur pointe immédiatement le bon paramètre, au lieu d'une NPE plus tard, ailleurs`),
+        tip('Valider les paramètres dès l’entrée (« fail fast ») transforme une `NullPointerException` mystérieuse survenant dix appels plus loin en une erreur claire, sur la bonne ligne, avec le nom du paramètre fautif.'),
+      ],
+    },
   ],
   keyPoints: [
     'La signature d’une méthode = son nom + les types de ses paramètres.',
@@ -256,6 +334,8 @@ int counter = 0;
     'Varargs : dernier paramètre, un seul par méthode, reçu comme un tableau.',
     '`static` appartient à la classe ; pas de `this` dans une méthode `static`.',
     '`final` fige la référence, pas l’objet ; les lambdas exigent des variables effectively final.',
+    'Bonne méthode : un verbe, une responsabilité, peu de paramètres, pas de booléen mystérieux, pas de `null` renvoyé.',
+    '`Objects.requireNonNull`, `requireNonNullElse`, `equals`, `hash`, `nonNull` gèrent `null` proprement.',
   ],
   sources: [
     { label: 'Oracle — Passing Information to a Method or a Constructor', url: 'https://docs.oracle.com/javase/tutorial/java/javaOO/arguments.html' },

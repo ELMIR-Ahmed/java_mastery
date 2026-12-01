@@ -486,6 +486,92 @@ System.out.println(subscribers.contains(new User("salma@shop.ma", "")));   // fa
         tip('Les `record` (Java 16, module 7) génèrent automatiquement `equals()`, `hashCode()` et `toString()` à partir de leurs composants. Pour les entités JPA, la question est plus délicate : on en reparlera avec Spring.'),
       ],
     },
+    {
+      id: 's9',
+      title: 'Les méthodes héritées de Object',
+      blocks: [
+        p('Toute classe hérite de `java.lang.Object`. Connaître ses méthodes et leur rôle est une question d’entretien fréquente.'),
+        table(['Méthode', 'Comportement par défaut', 'À redéfinir ?'], [
+          ['`equals(Object)`', 'identité (`==`)', 'oui pour les objets valeur et les entités comparées par identifiant'],
+          ['`hashCode()`', 'dérivé de l’identité de l’objet', 'toujours en même temps qu’`equals`'],
+          ['`toString()`', '`NomDeClasse@hash` en hexadécimal', 'oui, pour les logs et le débogage (sans données sensibles)'],
+          ['`getClass()`', 'la classe réelle de l’objet à l’exécution', 'non (`final`)'],
+          ['`clone()`', 'copie superficielle, `protected`, exige `Cloneable`', 'rarement : préférer un constructeur de copie (module 6)'],
+          ['`finalize()`', 'appelée avant la libération par le GC', 'jamais : dépréciée pour suppression'],
+          ['`wait()`, `notify()`, `notifyAll()`', 'coordination entre threads sur le verrou de l’objet', 'non (`final`) ; préférer `java.util.concurrent` (module 13)'],
+        ]),
+        h('instanceof ou getClass() dans equals ?'),
+        code(java`
+// Avec instanceof : une sous-classe peut être égale à sa classe parente
+if (!(o instanceof Money other)) return false;
+
+// Avec getClass : seules deux instances de la MÊME classe exacte peuvent être égales
+if (o == null || getClass() != o.getClass()) return false;
+Money other = (Money) o;`),
+        p('`instanceof` respecte le principe de substitution, mais casse la **symétrie** d’`equals` si une sous-classe ajoute un champ comparé. `getClass()` garde un contrat strict, au prix de la substitution. La solution la plus simple : déclarer la classe `final` (ou utiliser un record), et alors `instanceof` est parfaitement sûr. C’est ce que recommande « Effective Java » (item 10).'),
+        h('Un toString utile'),
+        code(java`
+@Override
+public String toString() {
+    return "Order{id=" + id + ", status=" + status + ", lines=" + lines.size() + "}";
+    // jamais le numéro de carte, le mot de passe ou l'adresse complète : les logs sont lus par beaucoup de monde
+}`),
+      ],
+    },
+    {
+      id: 's10',
+      title: 'Bien concevoir ses classes',
+      blocks: [
+        h('Le principe de substitution de Liskov'),
+        p('Partout où le code attend un objet de la classe parente, on doit pouvoir passer une sous-classe **sans changer le comportement attendu**. Une sous-classe ne doit ni exiger plus (préconditions plus fortes) ni promettre moins (postconditions plus faibles).'),
+        code(java`
+public class SavingsAccount {
+    public void withdraw(BigDecimal amount) { /* débite le compte */ }
+}
+
+// Violation : un compte bloqué « est-un » compte, mais refuse une opération promise par le parent
+public class FrozenAccount extends SavingsAccount {
+    @Override
+    public void withdraw(BigDecimal amount) {
+        throw new UnsupportedOperationException("Compte bloqué");
+    }
+}
+
+// Tout code qui fait account.withdraw(...) sur un SavingsAccount peut maintenant échouer.
+// Meilleure conception : l'état « bloqué » est une donnée vérifiée par une règle métier,
+// et withdraw lève une exception métier DOCUMENTÉE dans le contrat du parent.`),
+        p('Le signe d’alerte : une sous-classe qui redéfinit une méthode pour lever `UnsupportedOperationException` ou pour ne rien faire. C’est souvent le signal qu’il fallait une interface plus petite (principe I de SOLID) ou de la composition.'),
+        h('Cohésion et couplage'),
+        table(['Notion', 'Définition', 'Objectif'], [
+          ['**Cohésion**', 'à quel point les membres d’une classe travaillent ensemble vers un même but', '**forte** : une classe = une responsabilité claire'],
+          ['**Couplage**', 'à quel point une classe dépend des détails d’une autre', '**faible** : dépendre d’interfaces, exposer peu'],
+        ]),
+        h('La loi de Déméter : ne parlez qu’à vos voisins'),
+        code(java`
+// Couplage fort : le service connaît toute la structure interne de Order, Customer et Address
+String city = order.getCustomer().getAddress().getCity();
+
+// Mieux : demander directement l'information à l'objet concerné
+String city = order.shippingCity();`),
+        h('protected en détail'),
+        p('`protected` donne accès au **package** et aux **sous-classes**, même situées dans un autre package. Mais dans un autre package, une sous-classe ne peut accéder au membre `protected` qu’**à travers une référence de son propre type** (ou d’un sous-type), pas à travers une référence de la classe parente.'),
+        code(java`
+package com.shop.core;
+public class Product {
+    protected BigDecimal basePrice;
+}
+
+package com.shop.promo;
+public class DiscountedProduct extends Product {
+    void compare(Product other, DiscountedProduct sibling) {
+        BigDecimal mine = this.basePrice;          // OK : hérité
+        BigDecimal theirs = sibling.basePrice;     // OK : référence de type DiscountedProduct
+        // BigDecimal p = other.basePrice;         // ERREUR : référence de type Product, autre package
+    }
+}`),
+        tip('Utilisez `protected` avec parcimonie : un champ `protected` fait partie du contrat public de la classe pour toutes ses sous-classes, et devient difficile à modifier. Préférez des champs `private` avec des méthodes `protected` si nécessaire.'),
+      ],
+    },
   ],
   keyPoints: [
     'Le constructeur par défaut disparaît dès qu’on écrit un constructeur ; `this(...)` / `super(...)` en première ligne.',
@@ -499,6 +585,8 @@ System.out.println(subscribers.contains(new User("salma@shop.ma", "")));   // fa
     'Classe abstraite pour partager du code ; interface pour un contrat ; conflit de `default` à résoudre.',
     'Classe imbriquée `static` pour un Builder ; une classe interne garde une référence vers l’englobante.',
     '`equals()` et `hashCode()` se redéfinissent ensemble, sur les mêmes champs immuables.',
+    'Méthodes de `Object` : equals, hashCode, toString, getClass, clone, finalize (dépréciée), wait/notify.',
+    'Liskov : une sous-classe ne doit pas restreindre le contrat du parent ; forte cohésion, faible couplage.',
   ],
   sources: [
     { label: 'Oracle — Classes and Objects (tutoriel officiel)', url: 'https://docs.oracle.com/javase/tutorial/java/javaOO/index.html' },

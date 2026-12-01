@@ -269,6 +269,123 @@ private boolean isEligibleForFreeShipping(Cart cart, Customer customer) {
         tip('Écrire `"MA".equals(country)` plutôt que `country.equals("MA")` évite une `NullPointerException` si `country` est `null`.'),
       ],
     },
+    {
+      id: 's7',
+      title: 'La récursion',
+      blocks: [
+        p('Une méthode **récursive** s’appelle elle-même pour résoudre une version plus petite du même problème. Elle a toujours deux parties : un **cas de base** qui s’arrête, et un **appel récursif** qui se rapproche du cas de base.'),
+        code(java`
+// Calculer la taille totale d'un dossier et de tous ses sous-dossiers
+long totalSize(Folder folder) {
+    long size = 0;
+    for (FileEntry file : folder.files()) {
+        size += file.sizeBytes();
+    }
+    for (Folder child : folder.children()) {
+        size += totalSize(child);          // appel récursif sur un sous-problème plus petit
+    }
+    return size;                           // cas de base implicite : un dossier sans sous-dossier
+}`),
+        analogy('La récursion ressemble aux **poupées russes** : pour compter toutes les poupées, on ouvre la première, on compte la poupée suivante de la même façon, et on s’arrête à la plus petite, qui ne s’ouvre pas. Ce dernier cas est le cas de base.'),
+        h('Ce qui se passe en mémoire'),
+        p('Chaque appel ajoute un **cadre** sur la pile du thread (module 12), avec ses propres variables locales. Les cadres s’empilent jusqu’au cas de base, puis se dépilent un à un en renvoyant leur résultat.'),
+        code(java`
+static int factorial(int n) {
+    if (n <= 1) return 1;                  // cas de base
+    return n * factorial(n - 1);           // appel récursif
+}`),
+        output(`
+factorial(4)
+  = 4 * factorial(3)
+      = 3 * factorial(2)
+          = 2 * factorial(1)
+              = 1              <- cas de base
+          = 2
+      = 6
+  = 24`, 'Déroulé de factorial(4)'),
+        h('Récursion ou boucle ?'),
+        table(['', 'Récursion', 'Boucle'], [
+          ['Lisibilité', 'naturelle pour les structures arborescentes (dossiers, catégories, JSON imbriqué)', 'naturelle pour les suites linéaires'],
+          ['Mémoire', 'un cadre de pile par niveau', 'constante'],
+          ['Risque', '`StackOverflowError` si la profondeur est grande (quelques milliers de niveaux)', 'aucun'],
+          ['Optimisation', 'Java n’élimine **pas** la récursion terminale', '—'],
+        ]),
+        h('Le piège des calculs répétés et la mémoïsation'),
+        code(java`
+// Version naïve : fib(40) recalcule fib(2) des millions de fois -> temps exponentiel O(2^n)
+static long fib(int n) {
+    return n < 2 ? n : fib(n - 1) + fib(n - 2);
+}
+
+// Mémoïsation : on garde les résultats déjà calculés -> O(n)
+static long fibMemo(int n, Map<Integer, Long> cache) {
+    if (n < 2) return n;
+    Long known = cache.get(n);
+    if (known != null) return known;
+    long result = fibMemo(n - 1, cache) + fibMemo(n - 2, cache);
+    cache.put(n, result);
+    return result;
+}
+
+// Version itérative : O(n) en temps, O(1) en mémoire
+static long fibLoop(int n) {
+    long previous = 0, current = 1;
+    for (int i = 0; i < n; i++) {
+        long next = previous + current;
+        previous = current;
+        current = next;
+    }
+    return previous;
+}`),
+        pitfall('Une récursion sans cas de base, ou dont l’appel ne se rapproche pas du cas de base, provoque une `StackOverflowError`. Vérifiez toujours : « que se passe-t-il pour la plus petite entrée ? » et « l’argument diminue-t-il à chaque appel ? ».'),
+        tip('Pour parcourir un arbre dont la profondeur est inconnue (catégories saisies par des utilisateurs, graphe de dépendances), une version itérative avec une pile explicite (`ArrayDeque`) évite tout risque de `StackOverflowError`.'),
+      ],
+    },
+    {
+      id: 's8',
+      title: 'Choisir la bonne structure de décision',
+      blocks: [
+        table(['Situation', 'Structure adaptée', 'Exemple réel'], [
+          ['Une ou deux conditions indépendantes', '`if` / `else`', 'vérifier qu’un utilisateur est actif'],
+          ['Plusieurs cas sur **une même valeur**', 'switch expression', 'libellé d’un statut de commande'],
+          ['Valeur choisie entre deux possibilités', 'opérateur ternaire, sans imbrication', '`stock > 0 ? "En stock" : "Épuisé"`'],
+          ['Association fixe clé → valeur', '`Map` de constantes', 'code pays → TVA'],
+          ['Comportement différent selon le **type** d’objet', 'polymorphisme ou switch sur une hiérarchie scellée', 'calcul des frais par moyen de paiement'],
+          ['Règles nombreuses et configurables', 'liste de règles (pattern Strategy)', 'politique de mots de passe (problème P22)'],
+        ]),
+        code(java`
+// Une longue chaîne de if sur une valeur...
+BigDecimal vatRate(String country) {
+    if (country.equals("MA")) return new BigDecimal("0.20");
+    else if (country.equals("FR")) return new BigDecimal("0.20");
+    else if (country.equals("DE")) return new BigDecimal("0.19");
+    else throw new IllegalArgumentException(country);
+}
+
+// ...devient une table de correspondance : les données sont séparées de la logique
+private static final Map<String, BigDecimal> VAT_RATES = Map.of(
+        "MA", new BigDecimal("0.20"),
+        "FR", new BigDecimal("0.20"),
+        "DE", new BigDecimal("0.19"));
+
+BigDecimal vatRate(String country) {
+    BigDecimal rate = VAT_RATES.get(country);
+    if (rate == null) throw new IllegalArgumentException("Pays inconnu : " + country);
+    return rate;
+}`),
+        pitfall('Un ternaire imbriqué (`a ? b : c ? d : e`) est correct pour le compilateur mais pénible à lire et à déboguer. Au-delà d’un niveau, passez à un `if` ou à un switch.'),
+        h('Les opérateurs logiques en détail'),
+        table(['Expression', 'Évalue la partie droite ?', 'Usage'], [
+          ['`a && b`', 'seulement si `a` est vrai', 'conditions avec garde : `user != null && user.isActive()`'],
+          ['`a || b`', 'seulement si `a` est faux', 'valeur de repli : `cache.has(k) || db.has(k)`'],
+          ['`a & b`', 'toujours', 'rarement utile sur des booléens'],
+          ['`a | b`', 'toujours', 'quand les deux côtés ont un effet voulu'],
+          ['`a ^ b`', 'toujours', 'vrai si exactement un des deux est vrai'],
+          ['`!a`', '—', 'négation'],
+        ]),
+        p('Les lois de De Morgan permettent de simplifier des négations : `!(a && b)` équivaut à `!a || !b`, et `!(a || b)` équivaut à `!a && !b`. Exemple : « refuser si la commande n’est pas (payée et en stock) » s’écrit aussi « refuser si elle n’est pas payée ou pas en stock ».'),
+      ],
+    },
   ],
   keyPoints: [
     'Une condition `if` doit être un `boolean` ; `if (flag = true)` compile et vaut toujours vrai.',
@@ -279,6 +396,8 @@ private boolean isEligibleForFreeShipping(Cart cart, Customer customer) {
     '`do-while` s’exécute au moins une fois ; `while` peut s’exécuter zéro fois.',
     'Ne modifiez pas une collection pendant un `for-each`.',
     '`break label;` sort de plusieurs boucles imbriquées.',
+    'Récursion : un cas de base et un appel qui s’en rapproche ; un cadre de pile par appel ; mémoïser les calculs répétés.',
+    'Une `Map` de constantes remplace avantageusement une longue chaîne de `if` sur une même valeur.',
   ],
   sources: [
     { label: 'Oracle — Control Flow Statements (tutoriel officiel)', url: 'https://docs.oracle.com/javase/tutorial/java/nutsandbolts/flow.html' },

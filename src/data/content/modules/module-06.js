@@ -211,6 +211,102 @@ public record Money(BigDecimal amount, String currency) {
         note('Rappel du module 4 : `final` sur une variable fige la **référence**, pas l’objet. Une variable `final List<String>` peut toujours recevoir des `add()`. L’immuabilité est une propriété de la **classe**, pas de la variable.'),
       ],
     },
+    {
+      id: 's7',
+      title: 'Panorama des collections non modifiables',
+      blocks: [
+        table(['Fabrique', 'Version', 'Null', 'Doublons / clés en double', 'Ordre', 'Remarque'], [
+          ['`List.of(...)`', '9', 'refusé', 'autorisés', 'conservé', 'immuable'],
+          ['`Set.of(...)`', '9', 'refusé', '**`IllegalArgumentException`**', '**non spécifié**, change d’une exécution à l’autre', 'immuable'],
+          ['`Map.of(k1, v1, …)`', '9', 'refusé', '**`IllegalArgumentException`**', 'non spécifié', 'au plus 10 paires'],
+          ['`Map.ofEntries(entry(k, v), …)`', '9', 'refusé', '`IllegalArgumentException`', 'non spécifié', 'nombre illimité de paires'],
+          ['`List.copyOf`, `Set.copyOf`, `Map.copyOf`', '10', 'refusé', '`Set.copyOf` élimine les doublons', 'liste : conservé', 'copie immuable'],
+          ['`Collections.unmodifiableList/Set/Map(...)`', '1.2', 'accepté', 'selon la source', 'selon la source', '**vue** non modifiable'],
+          ['`Collections.emptyList()`, `singletonList(x)`', '1.3', '—', '—', '—', 'immuables, très légères'],
+          ['`stream.toList()`', '16', 'accepté', 'autorisés', 'conservé', 'non modifiable'],
+          ['`Collectors.toUnmodifiableList()`', '10', 'refusé', 'autorisés', 'conservé', 'non modifiable'],
+        ]),
+        code(java`
+Set<String> roles = Set.of("ADMIN", "USER", "ADMIN");   // IllegalArgumentException : duplicate element
+Map<String, Integer> limits = Map.of("free", 10, "pro", 100);
+limits.get("enterprise");                                 // null : la clé est absente
+limits.containsKey(null);                                 // NullPointerException : les fabriques refusent null partout
+
+Map<String, BigDecimal> vat = Map.ofEntries(
+        Map.entry("MA", new BigDecimal("0.20")),
+        Map.entry("FR", new BigDecimal("0.20")));`),
+        pitfall('L’ordre de parcours de `Set.of` et `Map.of` est volontairement **aléatoire d’une exécution de la JVM à l’autre**. Un test qui compare `set.toString()` à une chaîne fixe passera parfois et échouera parfois. Comparez des ensembles avec `equals`, ou utilisez `LinkedHashSet` si l’ordre compte.'),
+        h('Non modifiable n’est pas immuable en profondeur'),
+        code(java`
+List<StringBuilder> notes = List.of(new StringBuilder("brouillon"));
+// notes.add(...)              -> UnsupportedOperationException : la LISTE est figée
+notes.get(0).append(" modifié");   // autorisé : l'ÉLÉMENT reste mutable`),
+        p('Une collection n’est vraiment immuable que si ses **éléments** le sont aussi. C’est pourquoi on remplit ces collections avec des `String`, des records, des enums ou des objets valeur immuables.'),
+      ],
+    },
+    {
+      id: 's8',
+      title: 'Construire des objets immuables complexes',
+      blocks: [
+        p('Un objet immuable doit être complet dès sa construction. Quand il a beaucoup de champs, dont certains facultatifs, un constructeur à dix paramètres devient illisible. Le pattern **Builder** résout ce problème : un objet **mutable** temporaire accumule les valeurs, puis produit l’objet **immuable** final.'),
+        code(java`
+public final class EmailMessage {
+    private final String to;
+    private final String subject;
+    private final String body;
+    private final List<String> cc;
+    private final boolean highPriority;
+
+    private EmailMessage(Builder b) {
+        if (b.to == null || b.subject == null) {
+            throw new IllegalStateException("Destinataire et sujet obligatoires");
+        }
+        this.to = b.to;
+        this.subject = b.subject;
+        this.body = b.body;
+        this.cc = List.copyOf(b.cc);          // copie défensive de l'état du builder
+        this.highPriority = b.highPriority;
+    }
+
+    public static Builder to(String recipient) { return new Builder().to(recipient); }
+
+    public EmailMessage withSubject(String newSubject) {     // « wither » : modification par copie
+        return to(to).subject(newSubject).body(body).ccAll(cc).highPriority(highPriority).build();
+    }
+
+    public static final class Builder {
+        private String to;
+        private String subject;
+        private String body = "";
+        private final List<String> cc = new ArrayList<>();
+        private boolean highPriority;
+
+        private Builder() { }
+        public Builder to(String to) { this.to = to; return this; }
+        public Builder subject(String subject) { this.subject = subject; return this; }
+        public Builder body(String body) { this.body = body; return this; }
+        public Builder cc(String address) { this.cc.add(address); return this; }
+        public Builder ccAll(List<String> addresses) { this.cc.addAll(addresses); return this; }
+        public Builder highPriority(boolean value) { this.highPriority = value; return this; }
+        public EmailMessage build() { return new EmailMessage(this); }
+    }
+}
+
+EmailMessage welcome = EmailMessage.to("salma@shop.ma")
+        .subject("Bienvenue")
+        .body("Merci pour votre inscription.")
+        .cc("support@shop.ma")
+        .build();`),
+        list([
+          'Le constructeur de la classe est `private` : on ne peut construire l’objet que par le Builder.',
+          'La validation se fait dans le constructeur (ou dans `build()`) : un objet invalide ne peut pas exister.',
+          'Le Builder peut être réutilisé, mais l’objet construit est indépendant grâce à la copie défensive.',
+        ]),
+        note('Dans les projets réels, la bibliothèque **Lombok** génère ce code avec `@Value` (classe immuable) et `@Builder`. Il faut quand même savoir l’écrire à la main : c’est une question d’entretien classique, et Lombok ne fait pas de copie défensive des collections par défaut.'),
+        h('Pourquoi l’immuabilité aide la concurrence'),
+        p('Un objet immuable correctement construit (champs `final`, pas de fuite de `this` pendant la construction) peut être partagé entre threads **sans aucune synchronisation** : le modèle mémoire de Java garantit que tous les threads voient ses champs `final` complètement initialisés. C’est la façon la plus simple d’éviter les conditions de course (module 13).'),
+      ],
+    },
   ],
   keyPoints: [
     'Immuable = état figé après construction ; avantages : prévisibilité, thread-safety, clés de Map sûres.',
@@ -221,6 +317,8 @@ public record Money(BigDecimal amount, String currency) {
     '`Arrays.asList` : taille fixe, `set()` autorisé et répercuté sur le tableau.',
     'Classe immuable : `final`, champs `private final`, pas de setter, copies défensives, méthodes `withXxx`.',
     'Un record n’est immuable qu’en surface : copie défensive des composants mutables dans le constructeur compact.',
+    '`Set.of` et `Map.of` refusent doublons et `null`, et leur ordre de parcours n’est pas spécifié ; `Map.of` accepte au plus 10 paires.',
+    'Builder : objet mutable temporaire, constructeur privé, validation et copie défensive dans le constructeur.',
   ],
   sources: [
     { label: 'Java SE 21 API — java.util.List (listes non modifiables)', url: 'https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/List.html' },

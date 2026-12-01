@@ -164,6 +164,78 @@ Objects.equals(expected, actual);   // false, sans exception
         tip('Pour une valeur numérique facultative renvoyée par une méthode, `OptionalInt` (ou `Optional<Integer>`) exprime l’absence plus clairement qu’un `Integer` qui peut être `null` (module 10).'),
       ],
     },
+    {
+      id: 's7',
+      title: 'Tableau de référence des wrappers',
+      blocks: [
+        table(['Wrapper', 'Cache de `valueOf`', 'Analyse d’un texte', 'Comparaison', 'Particularité'], [
+          ['`Boolean`', '`TRUE` et `FALSE` uniquement', '`parseBoolean` : jamais d’exception', '`Boolean.compare(a, b)` (false < true)', '`Boolean.logicalXor(a, b)`'],
+          ['`Byte`', 'toutes les valeurs (-128 à 127)', '`parseByte`', '`Byte.compare`', ''],
+          ['`Short`', '-128 à 127', '`parseShort`', '`Short.compare`', ''],
+          ['`Character`', '0 à 127', '—', '`Character.compare`', '`isDigit`, `isLetter`, `isWhitespace`, `toUpperCase`'],
+          ['`Integer`', '-128 à 127 (limite haute réglable avec `-XX:AutoBoxCacheMax`)', '`parseInt`, `parseUnsignedInt`', '`Integer.compare`', '`MAX_VALUE`, `bitCount`, `toBinaryString`, `sum`, `max`'],
+          ['`Long`', '-128 à 127', '`parseLong`', '`Long.compare`', '`Long.MAX_VALUE`'],
+          ['`Float`', 'aucun', '`parseFloat`', '`Float.compare`', '`isNaN`, `isInfinite`'],
+          ['`Double`', 'aucun', '`parseDouble`', '`Double.compare`', '`isNaN`, `isFinite`'],
+        ]),
+        h('equals et hashCode des wrappers'),
+        list([
+          '`equals` compare la **valeur** et le **type** : `Integer.valueOf(1).equals(1L)` vaut `false`.',
+          '`Integer.hashCode()` renvoie la valeur elle-même ; `Long.hashCode()` combine les deux moitiés du `long`.',
+          '`Double.equals` utilise la représentation binaire : `Double.valueOf(Double.NaN).equals(Double.NaN)` vaut `true`, alors que `NaN == NaN` vaut `false`. Et `0.0` et `-0.0` sont différents pour `equals`, mais égaux pour `==`.',
+        ]),
+        h('Trier et comparer des listes de wrappers'),
+        code(java`
+List<Integer> scores = new ArrayList<>(List.of(130, 5, 1000, 42));
+scores.sort(null);                               // ordre naturel : [5, 42, 130, 1000]
+scores.sort(Comparator.reverseOrder());          // [1000, 130, 42, 5]
+
+List<Integer> withNull = Arrays.asList(3, null, 1);
+withNull.sort(Comparator.nullsFirst(Comparator.naturalOrder()));   // [null, 1, 3]
+// withNull.sort(null);                          // NullPointerException : compareTo sur null`),
+        h('L’unboxing dans les expressions'),
+        table(['Expression', 'Ce qui se passe'], [
+          ['`Integer a, b; a + b`', 'unboxing des deux, addition d’`int`, résultat `int`'],
+          ['`Integer a; a == 5`', 'unboxing de `a` (comparaison numérique), NPE si `a` est `null`'],
+          ['`Integer a, b; a == b`', '**aucun** unboxing : comparaison de références'],
+          ['`Integer a, b; a < b`', 'unboxing : comparaison numérique'],
+          ['`Long l; l.equals(5)`', '`5` est boxé en `Integer` : résultat `false`'],
+        ]),
+        pitfall('`a == b` entre deux wrappers compare les références, mais `a <= b && a >= b` compare les valeurs. Résultat : pour 1000, `a <= b && a >= b` peut être vrai alors que `a == b` est faux. C’est une question piège classique.'),
+      ],
+    },
+    {
+      id: 's8',
+      title: 'Au-delà des wrappers : grands nombres et valeurs facultatives',
+      blocks: [
+        h('BigInteger pour les entiers sans limite'),
+        code(java`
+BigInteger factorial = BigInteger.ONE;
+for (int i = 2; i <= 30; i++) {
+    factorial = factorial.multiply(BigInteger.valueOf(i));   // immuable : on récupère le résultat
+}
+System.out.println(factorial);   // 265252859812191058636308480000000, impossible dans un long
+
+new BigInteger("123456789012345678901234567890").mod(BigInteger.valueOf(97));   // clé de contrôle d'un IBAN`),
+        p('`BigInteger` sert aux calculs cryptographiques, aux clés de contrôle (IBAN, numéros de sécurité sociale) et aux très grands identifiants. Comme `BigDecimal` (module 3), il est **immuable** : chaque opération renvoie un nouvel objet.'),
+        h('OptionalInt, OptionalLong, OptionalDouble'),
+        code(java`
+OptionalInt maxQuantity = orders.stream().mapToInt(Order::quantity).max();   // vide si aucune commande
+int value = maxQuantity.orElse(0);
+
+OptionalDouble averageRating = reviews.stream().mapToInt(Review::stars).average();
+averageRating.ifPresent(avg -> System.out.printf(Locale.ROOT, "%.1f%n", avg));`),
+        p('Ces versions spécialisées d’`Optional` (module 10) évitent l’autoboxing, et expriment clairement qu’un résultat numérique peut être absent, sans recourir à un `Integer` qui vaut `null` ni à une valeur magique comme `-1`.'),
+        table(['Besoin', 'Choix recommandé'], [
+          ['valeur numérique toujours présente', 'primitif : `int`, `long`, `double`'],
+          ['valeur absente possible, dans un champ d’entité ou un DTO', 'wrapper : `Integer`, `Long`'],
+          ['résultat de calcul éventuellement absent', '`OptionalInt`, `OptionalLong`, `OptionalDouble`'],
+          ['élément d’une collection ou d’un type générique', 'wrapper (obligatoire)'],
+          ['entier au-delà de `Long.MAX_VALUE`', '`BigInteger`'],
+          ['décimal exact (argent)', '`BigDecimal`'],
+        ]),
+      ],
+    },
   ],
   keyPoints: [
     'Chaque primitif a un wrapper immuable ; il peut valoir `null` et se ranger dans une collection.',
@@ -172,6 +244,8 @@ Objects.equals(expected, actual);   // false, sans exception
     'Unboxer `null` lève une `NullPointerException`, y compris dans un ternaire mixte `int`/`Integer`.',
     '`parseInt` lève `NumberFormatException` ; `Boolean.parseBoolean` ne lève jamais d’exception.',
     '`list.remove(1)` supprime l’index 1 ; `list.remove(Integer.valueOf(1))` supprime la valeur 1.',
+    'Caches : `Boolean` (2 valeurs), `Byte`, `Short`, `Integer`, `Long` (-128 à 127), `Character` (0 à 127), aucun pour `Float`/`Double`.',
+    '`a == b` entre wrappers compare les références, `a < b` compare les valeurs ; `BigInteger` pour les très grands entiers.',
   ],
   sources: [
     { label: 'Oracle — Autoboxing and Unboxing (tutoriel officiel)', url: 'https://docs.oracle.com/javase/tutorial/java/data/autoboxing.html' },

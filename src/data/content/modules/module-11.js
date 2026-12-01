@@ -233,6 +233,132 @@ String text = MessageFormat.format(bundle.getString("order.confirmed"), "CMD-42"
         pitfall('Les formats dépendent de la Locale **par défaut** de la machine si on ne la précise pas. Un serveur configuré en anglais et un poste de développement en français produisent des fichiers CSV différents. Pour les formats techniques (JSON, CSV, logs), utilisez toujours `Locale.ROOT`.'),
       ],
     },
+    {
+      id: 's7',
+      title: 'Lire une pile d’appels',
+      blocks: [
+        p('Savoir lire une **stack trace** est l’une des compétences les plus utiles au quotidien. Elle se lit de **haut en bas** : l’exception, son message, puis les méthodes, de la plus récente à la plus ancienne.'),
+        output(`
+com.shop.billing.InvoiceReadException: Lecture impossible : invoices/FAC-42.json
+    at com.shop.billing.InvoiceService.loadInvoice(InvoiceService.java:58)
+    at com.shop.billing.InvoiceController.get(InvoiceController.java:31)
+    at java.base/jdk.internal.reflect.DirectMethodHandleAccessor.invoke(...)
+    ... 48 more
+Caused by: java.nio.file.NoSuchFileException: invoices/FAC-42.json
+    at java.base/sun.nio.fs.UnixException.translateToIOException(UnixException.java:92)
+    at java.base/java.nio.file.Files.readString(Files.java:3299)
+    at com.shop.billing.InvoiceService.loadInvoice(InvoiceService.java:52)
+    ... 52 more`, 'Une pile d’appels réelle'),
+        list([
+          '**Première ligne** : le type de l’exception et son message.',
+          '**Lignes `at`** : où elle a été levée, puis qui a appelé qui. Cherchez la première ligne qui appartient à **votre** code (ici `InvoiceService.java:58`).',
+          '**`Caused by`** : l’exception d’origine, conservée grâce au chaînage. La **dernière** cause est souvent la vraie raison : ici, le fichier n’existe pas.',
+          '**`... 48 more`** : lignes identiques à celles de l’exception englobante, omises pour la lisibilité.',
+          '**`Suppressed:`** : exceptions supprimées, par exemple levées par un `close()` dans un try-with-resources.',
+        ]),
+        tip('Dans un IDE, cliquez sur `InvoiceService.java:58` pour aller directement à la ligne. Dans les logs de production, commencez toujours par chercher le dernier `Caused by`.'),
+      ],
+    },
+    {
+      id: 's8',
+      title: 'Exceptions, logs et API web',
+      blocks: [
+        h('Concevoir une hiérarchie d’exceptions métier'),
+        code(java`
+public abstract class BusinessException extends RuntimeException {    // abstract avant class : jamais levée telle quelle
+    private final String code;                                          // code stable, lisible par le front-end
+
+    protected BusinessException(String code, String message) {
+        super(message);
+        this.code = code;
+    }
+
+    public String getCode() { return code; }
+}
+
+public class OrderNotFoundException extends BusinessException {
+    public OrderNotFoundException(String orderId) {
+        super("ORDER_NOT_FOUND", "Commande introuvable : " + orderId);
+    }
+}
+
+public class OrderAlreadyShippedException extends BusinessException {
+    public OrderAlreadyShippedException(String orderId) {
+        super("ORDER_ALREADY_SHIPPED", "La commande " + orderId + " est déjà expédiée");
+    }
+}`),
+        h('Traduire les exceptions en réponses HTTP'),
+        table(['Exception', 'Code HTTP', 'Signification pour le client'], [
+          ['`OrderNotFoundException`', '404 Not Found', 'la ressource n’existe pas'],
+          ['`MethodArgumentNotValidException` (`@Valid`)', '400 Bad Request', 'la requête est mal formée, avec le détail des champs'],
+          ['`OrderAlreadyShippedException`', '409 Conflict', 'l’état actuel interdit l’opération'],
+          ['`InsufficientFundsException`', '422 Unprocessable Content', 'requête valide, mais règle métier violée'],
+          ['`AccessDeniedException`', '403 Forbidden', 'droits insuffisants'],
+          ['toute autre exception', '500 Internal Server Error', 'erreur inattendue : message générique, détails dans les logs seulement'],
+        ]),
+        pitfall('Ne renvoyez jamais la pile d’appels ni le message d’une exception technique au client : ils révèlent la structure interne (noms de tables, chemins de fichiers, versions de bibliothèques) et facilitent les attaques. Le client reçoit un message générique et un identifiant de corrélation ; les détails restent dans les logs.'),
+        h('Journaliser correctement avec SLF4J'),
+        code(java`
+private static final Logger log = LoggerFactory.getLogger(PaymentService.class);
+
+log.info("Paiement accepté pour la commande {} : {} centimes", orderId, amount);   // paramètres {}
+log.warn("Prestataire lent ({} ms) pour la commande {}", elapsedMs, orderId);
+log.error("Échec du paiement pour la commande {}", orderId, exception);             // exception EN DERNIER : pile complète
+
+// À éviter
+log.info("Paiement accepté pour " + orderId);      // concaténation faite même si le niveau INFO est désactivé
+log.error("Erreur : " + e.getMessage());           // perd la pile d'appels et la cause`),
+        table(['Niveau', 'Quand l’utiliser'], [
+          ['`ERROR`', 'une opération a échoué et nécessite une intervention'],
+          ['`WARN`', 'situation anormale mais gérée (nouvelle tentative, valeur par défaut)'],
+          ['`INFO`', 'événements métier importants (commande créée, paiement accepté)'],
+          ['`DEBUG`', 'détails utiles pour diagnostiquer, désactivés en production'],
+          ['`TRACE`', 'détails très fins (contenu des requêtes)'],
+        ]),
+      ],
+    },
+    {
+      id: 's9',
+      title: 'Exceptions checked et lambdas',
+      blocks: [
+        p('Les interfaces fonctionnelles standard (`Function`, `Consumer`…) ne déclarent aucune exception checked. Une lambda qui appelle `Files.readString` (qui lève `IOException`) ne compile donc pas dans un `map`.'),
+        code(java`
+List<Path> files = List.of(Path.of("a.json"), Path.of("b.json"));
+
+// Ne compile pas : unreported exception IOException
+// files.stream().map(Files::readString).toList();
+
+// Solution 1 : envelopper dans une exception unchecked, en gardant la cause
+List<String> contents = files.stream()
+        .map(path -> {
+            try {
+                return Files.readString(path);
+            } catch (IOException e) {
+                throw new UncheckedIOException("Lecture impossible : " + path, e);
+            }
+        })
+        .toList();
+
+// Solution 2 : extraire une méthode, plus lisible
+private static String read(Path path) {
+    try {
+        return Files.readString(path);
+    } catch (IOException e) {
+        throw new UncheckedIOException(e);
+    }
+}
+List<String> contents2 = files.stream().map(MyService::read).toList();`),
+        p('Le JDK fournit `UncheckedIOException` exactement pour ce cas. On peut aussi définir sa propre interface fonctionnelle qui déclare `throws Exception`, comme `Callable<V>`.'),
+        h('Récapitulatif : que faire d’une exception ?'),
+        table(['Situation', 'Réaction'], [
+          ['Je peux corriger le problème ici (valeur par défaut, nouvelle tentative)', 'attraper et traiter'],
+          ['Je ne peux rien faire, mais l’appelant peut', 'laisser remonter (déclarer `throws` si elle est checked)'],
+          ['Je change de couche (accès aux données vers métier)', 'envelopper dans une exception du niveau supérieur, **avec la cause**'],
+          ['C’est un bug (argument invalide, état incohérent)', 'laisser remonter une exception unchecked, la corriger dans le code'],
+          ['Je suis à la frontière (contrôleur, tâche planifiée)', 'journaliser une fois et produire une réponse propre'],
+        ]),
+      ],
+    },
   ],
   keyPoints: [
     '`Throwable` → `Error` (on ne les attrape pas) et `Exception` ; `RuntimeException` et ses filles sont unchecked.',
@@ -243,6 +369,9 @@ String text = MessageFormat.format(bundle.getString("order.confirmed"), "CMD-42"
     'Exceptions métier : nom explicite, message, cause, données de diagnostic.',
     'Ne jamais avaler ; journaliser ou propager ; attraper précisément ; échouer tôt.',
     '`Locale` pour les formats destinés aux utilisateurs, `Locale.ROOT` pour les formats techniques.',
+    'Stack trace : lire de haut en bas, chercher la première ligne de son code et le dernier `Caused by`.',
+    'Hiérarchie d’exceptions métier avec un code stable ; traduction en 400, 404, 409, 422, 500 ; jamais de détails techniques au client.',
+    'SLF4J : paramètres `{}`, exception en dernier argument ; `UncheckedIOException` dans les lambdas.',
   ],
   sources: [
     { label: 'Oracle — Exceptions (tutoriel officiel)', url: 'https://docs.oracle.com/javase/tutorial/essential/exceptions/index.html' },

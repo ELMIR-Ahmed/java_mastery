@@ -63,6 +63,27 @@ node scripts/verify-exercises.mjs
 
 Le script exécute chaque extrait avec JShell et vérifie que l’option marquée comme bonne réponse correspond à la sortie réelle. Une réponse décrivant une exception doit commencer par « Une NomDeLException est levée ».
 
+## Analyser chaque réponse
+
+Chaque exercice doit avoir son analyse détaillée dans `src/data/content/exercises/notes/` :
+
+```js
+// QCM : un texte par option, dans le même ordre que les options
+'m06-e02': [
+  'Pourquoi cette option est fausse, et quelle erreur de raisonnement y mène.',
+  'Correct. Pourquoi c’est la bonne réponse, étape par étape.',
+  '…',
+],
+// Vrai ou faux : un texte d'approfondissement
+'m06-e03': 'Ce qui se passe exactement, et ce qu’il faut retenir.',
+```
+
+Règles :
+
+- ne jamais se contenter d’une seule information : quand une question porte sur un cas parmi plusieurs (une portée de bean, un niveau d’isolation, un code HTTP), chaque option explique **son** cas ;
+- pour une mauvaise réponse, nommer la confusion qui y mène (« supposerait que… ») ;
+- garder les exemples tirés de vrais projets.
+
 ## Ajouter un problème
 
 Un problème est décrit dans `src/data/content/problems/` puis ajouté à `problems/index.js`.

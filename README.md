@@ -31,8 +31,8 @@ L’application est **100 % statique** : aucun serveur, aucune base de données,
 |---|---|
 | **Profil** | Saisie du prénom et du nom au premier lancement, avec validation. Modification à tout moment. |
 | **Tableau de bord** | Avancement global, progression par module présentée comme un pipeline de build, prochaine section à lire, modules à retravailler, derniers examens. |
-| **Cours** | Modules détaillés : explications, analogies, exemples tirés de vrais projets (e-commerce, banque, logs, API…), pièges d’entretien, points clés et liens vers la documentation officielle. Recherche par mot-clé. |
-| **Exercices** | Questions « que va afficher ce code ? », concepts et vrai ou faux, corrigées et expliquées. Chaque extrait de code a été **exécuté avec JShell** pour garantir la réponse. |
+| **Cours** | Modules détaillés (8 à 11 sections chacun) : explications approfondies, tableaux comparatifs complets, analogies, exemples tirés de vrais projets (e-commerce, banque, logs, API…), pièges d’entretien, points clés et liens vers la documentation officielle. Recherche par mot-clé. |
+| **Exercices** | Questions « que va afficher ce code ? », concepts et vrai ou faux. Après validation, une **analyse de chaque réponse** explique pourquoi elle est juste ou fausse, et quel raisonnement mène à l’erreur. Chaque extrait de code a été **exécuté avec JShell** pour garantir la réponse. |
 | **Évaluation** | Examen de 30 questions tirées au hasard dans les 15 modules, chronométré (35 minutes), avec un score par module, une correction détaillée et un historique. |
 | **Problem solving** | Problèmes au format HackerRank : énoncé, exemples, contraintes, indices progressifs, éditeur de code avec coloration, vérification de la sortie ligne par ligne et solution commentée. |
 | **Projet Maven** | Un projet téléchargeable qui contient tous les problèmes, avec des squelettes à compléter et des **tests JUnit 5 déjà écrits**. |

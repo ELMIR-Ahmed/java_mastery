@@ -68,6 +68,8 @@
  * @property {string[]} [options]
  * @property {number | boolean} answer
  * @property {string} explanation
+ * @property {string[]} [optionNotes] analyse de chaque option (QCM)
+ * @property {string} [details] explication complémentaire (vrai ou faux)
  */
 
 /**

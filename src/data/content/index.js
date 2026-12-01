@@ -37,16 +37,28 @@ import exercises15 from './exercises/module-15.js';
 
 import problemList from './problems/index.js';
 import roadmapList from './roadmap.js';
+import optionNotes from './exercises/option-notes.js';
 
 export const modules = [
   module01, module02, module03, module04, module05,
   module06, module07, module08, module09, module10,
   module11, module12, module13, module14, module15,
 ];
+/**
+ * Ajoute à chaque exercice l'analyse détaillée de ses réponses (option-notes.js) :
+ * un tableau aligné sur les options pour un QCM, un texte pour un vrai ou faux.
+ */
+const withNotes = (exercise) => {
+  const note = optionNotes[exercise.id];
+  if (Array.isArray(note)) return { ...exercise, optionNotes: note };
+  if (typeof note === 'string') return { ...exercise, details: note };
+  return exercise;
+};
+
 export const exercises = [
   ...exercises01, ...exercises02, ...exercises03, ...exercises04, ...exercises05,
   ...exercises06, ...exercises07, ...exercises08, ...exercises09, ...exercises10,
   ...exercises11, ...exercises12, ...exercises13, ...exercises14, ...exercises15,
-];
+].map(withNotes);
 export const problems = problemList;
 export const roadmap = roadmapList;

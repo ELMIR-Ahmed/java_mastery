@@ -39,6 +39,28 @@ export function expectedValue(exercise) {
 }
 
 /**
+ * Analyse de chaque réponse proposée, affichée après la correction.
+ * @param {import('../../domain/ports/contracts.js').Exercise} exercise
+ */
+function optionReview(exercise) {
+  if (!Array.isArray(exercise.optionNotes) || exercise.type !== 'single-choice') return '';
+  const items = exercise.options.map((label, index) => {
+    const correct = index === exercise.answer;
+    const content = exercise.kind === 'output' ? `<code class="option-label">${esc(label)}</code>` : richText(label);
+    return `
+      <li data-correct="${correct}">
+        <p class="option-verdict">${correct ? 'Bonne réponse' : 'Réponse fausse'} : ${content}</p>
+        <p>${richText(exercise.optionNotes[index] ?? '')}</p>
+      </li>`;
+  }).join('');
+  return `
+    <details class="option-review" open>
+      <summary>Analyse de chaque réponse</summary>
+      <ul>${items}</ul>
+    </details>`;
+}
+
+/**
  * Carte de question (exercices et examen).
  * @param {object} params
  * @param {import('../../domain/ports/contracts.js').Exercise} params.exercise
@@ -68,7 +90,9 @@ export function questionCard({ exercise, heading, selected = null, result = null
     <div class="feedback" data-result="${result.correct ? 'correct' : 'wrong'}" role="status">
       <p class="feedback-title">${result.correct ? 'Bonne réponse.' : 'Ce n’est pas la bonne réponse.'}</p>
       <p>${richText(exercise.explanation)}</p>
-    </div>` : '';
+      ${exercise.details ? `<p>${richText(exercise.details)}</p>` : ''}
+    </div>
+    ${optionReview(exercise)}` : '';
 
   return `
     <article class="question" id="q-${esc(exercise.id)}" data-exercise="${esc(exercise.id)}">

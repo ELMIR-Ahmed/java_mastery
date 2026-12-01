@@ -134,6 +134,7 @@
 .table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius); }
 .table-wrap table { min-width: 520px; }
 .table-wrap tr:last-child td { border-bottom: 0; }
+.table-wrap td:first-child code { white-space: nowrap; }
 
 /* Formulaires */
 .field { display: grid; gap: 6px; }
@@ -302,3 +303,12 @@
 @media (max-width: 600px) {
   .btn { white-space: normal; text-align: center; flex-shrink: 1; padding: 10px var(--space-4); }
 }
+
+/* Analyse de chaque réponse */
+.option-review { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: var(--space-3) var(--space-4); background: #ffffff; }
+.option-review summary { cursor: pointer; font-weight: 700; color: var(--green-900); min-height: 32px; display: flex; align-items: center; }
+.option-review ul { list-style: none; padding: 0; margin: var(--space-3) 0 0; display: grid; gap: var(--space-3); }
+.option-review li { margin: 0; padding: var(--space-3) var(--space-4); border-radius: var(--radius-sm); border-left: 4px solid #f0b8b2; background: #fdf6f5; display: grid; gap: 4px; }
+.option-review li[data-correct="true"] { border-left-color: var(--green-500); background: var(--green-50); }
+.option-verdict { font-weight: 700; color: var(--ink); }
+.option-label { white-space: pre-wrap; }
